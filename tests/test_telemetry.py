@@ -11,6 +11,7 @@ from custom_components.overdrive.const import (
     NETWORK_TYPE_OPTIONS,
 )
 from custom_components.overdrive.telemetry import (
+    ConnectionGraceTracker,
     extract_ac_charge_limit_key,
     extract_any_open,
     extract_charging_power_kw,
@@ -235,3 +236,43 @@ def test_recording_surveillance_and_ac_limit() -> None:
     assert extract_ac_charge_limit_key({"supported": True, "available": True, "state": 4}) == "16a"
     assert extract_ac_charge_limit_key({"supported": False, "available": True, "state": 4}) is None
     assert extract_ac_charge_limit_key({"supported": True, "available": False, "state": 4}) is None
+
+
+def test_connection_grace_tracker() -> None:
+    """Verify connection grace window, failure counting, reset, and zero-grace mode."""
+    tracker = ConnectionGraceTracker(grace_period_seconds=300.0)
+    assert tracker.connected is True
+    assert tracker.consecutive_failures == 0
+
+    # Initial failure with no cached state must fail immediately.
+    assert tracker.record_failure(100.0, "timeout", has_cached_data=False) is False
+    assert tracker.connected is False
+    assert tracker.consecutive_failures == 1
+    assert tracker.last_error == "timeout"
+
+    tracker.record_success(105.0)
+    assert tracker.connected is True
+    assert tracker.consecutive_failures == 0
+    assert tracker.last_error is None
+    assert tracker.last_success_monotonic == 105.0
+
+    # Transient failures inside grace window keep cached data while flagging disconnected.
+    assert tracker.record_failure(200.0, "err1", has_cached_data=True) is True
+    assert tracker.record_failure(350.0, "err2", has_cached_data=True) is True
+    assert tracker.record_failure(499.9, "err3", has_cached_data=True) is True
+    assert tracker.consecutive_failures == 3
+    assert tracker.connected is False
+    assert tracker.last_error == "err3"
+
+    # Once elapsed >= grace_period_seconds, grace expires.
+    assert tracker.record_failure(500.0, "err4", has_cached_data=True) is False
+    assert tracker.consecutive_failures == 4
+
+    # Recovery resets everything.
+    tracker.record_success(520.0)
+    assert tracker.connected is True
+    assert tracker.consecutive_failures == 0
+
+    # grace_period_seconds=0 disables grace caching even with cached state.
+    no_grace = ConnectionGraceTracker(grace_period_seconds=0.0)
+    assert no_grace.record_failure(10.0, "down", has_cached_data=True) is False

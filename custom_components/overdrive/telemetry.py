@@ -278,3 +278,36 @@ def extract_ac_charge_limit_key(ac_charge_limit: dict[str, Any]) -> str | None:
     if state is None:
         return None
     return AC_CHARGE_CURRENT_LIMIT_TO_KEY.get(state)
+
+
+class ConnectionGraceTracker:
+    """Track transient connection failures and decide when cached state expires."""
+
+    def __init__(self, grace_period_seconds: float = 300.0) -> None:
+        """Initialize the tracker with the configured grace window in seconds."""
+        self.grace_period_seconds = max(0.0, float(grace_period_seconds))
+        self.connected: bool = True
+        self.consecutive_failures: int = 0
+        self.first_failure_monotonic: float | None = None
+        self.last_success_monotonic: float | None = None
+        self.last_error: str | None = None
+
+    def record_success(self, now: float) -> None:
+        """Reset failure counters after a successful OverDrive poll."""
+        self.connected = True
+        self.consecutive_failures = 0
+        self.first_failure_monotonic = None
+        self.last_success_monotonic = now
+        self.last_error = None
+
+    def record_failure(self, now: float, error: str, *, has_cached_data: bool) -> bool:
+        """Record a poll failure and return True if cached data is still within grace."""
+        self.connected = False
+        self.consecutive_failures += 1
+        self.last_error = error
+        if self.first_failure_monotonic is None:
+            self.first_failure_monotonic = now
+        if not has_cached_data or self.grace_period_seconds <= 0.0:
+            return False
+        elapsed = now - self.first_failure_monotonic
+        return elapsed < self.grace_period_seconds

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -181,10 +182,47 @@ async def async_setup_entry(
 ) -> None:
     """Set up BYD OverDrive binary sensor entities."""
     coordinator = entry.runtime_data.coordinator
-    async_add_entities(
-        OverdriveBinarySensor(coordinator, description)
-        for description in BINARY_SENSOR_DESCRIPTIONS
-    )
+    entities: list[BinarySensorEntity] = [
+        OverdriveConnectivityBinarySensor(coordinator),
+        *(
+            OverdriveBinarySensor(coordinator, description)
+            for description in BINARY_SENSOR_DESCRIPTIONS
+        ),
+    ]
+    async_add_entities(entities)
+
+
+class OverdriveConnectivityBinarySensor(OverdriveEntity, BinarySensorEntity):
+    """Diagnostic connectivity sensor reflecting live OverDrive reachability."""
+
+    _attr_translation_key = "connected"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: OverdriveDataUpdateCoordinator) -> None:
+        """Initialize the OverDrive diagnostic connectivity sensor."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.data.device_id}_connected"
+
+    @property
+    def available(self) -> bool:
+        """Keep connectivity state available even when cached telemetry expires."""
+        return True
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if OverDrive responded on the last poll."""
+        return self.coordinator.is_connected
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return consecutive failure count and last error while disconnected."""
+        attrs: dict[str, Any] = {
+            "consecutive_failures": self.coordinator.consecutive_failures,
+        }
+        if self.coordinator.last_error is not None:
+            attrs["last_error"] = self.coordinator.last_error
+        return attrs
 
 
 class OverdriveBinarySensor(OverdriveEntity, BinarySensorEntity):

@@ -38,5 +38,5 @@ class OverdriveEntity(CoordinatorEntity[OverdriveDataUpdateCoordinator]):
             result = await coro
         except OverdriveError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_request_full_refresh()
         return result

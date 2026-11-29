@@ -12,6 +12,7 @@ from urllib.parse import quote, urlencode
 import aiohttp
 
 from .const import (
+    DEFAULT_REQUEST_TIMEOUT,
     RECORDING_MODE_TO_API,
     VIEW_MODE_ALL_WITH_DVR,
     VIEW_MODE_OEM_DASHCAM,
@@ -22,6 +23,7 @@ _DVR_POLL_DELAYS = (0.5, 1.0, 1.5, 2.0, 3.0, 3.0, 4.0)
 _DVR_VIEW_MODES = frozenset({VIEW_MODE_OEM_DASHCAM, VIEW_MODE_ALL_WITH_DVR})
 _VALID_TRUNK_ACTIONS = frozenset({"open", "close", "stop"})
 _VALID_SEAT_ACTIONS = frozenset({"heating", "ventilation"})
+_GET_RETRY_DELAY = 0.5
 
 
 class OverdriveError(Exception):
@@ -77,7 +79,7 @@ class OverdriveApiClient:
         access_code: str = "",
         use_ssl: bool = False,
         verify_ssl: bool = True,
-        timeout: float = 10.0,
+        timeout: float = DEFAULT_REQUEST_TIMEOUT,
     ) -> None:
         """Initialize the OverDrive API client."""
         self._session = session
@@ -141,22 +143,29 @@ class OverdriveApiClient:
     async def async_get_auth_status(self) -> dict[str, Any]:
         """Fetch public device identity from GET /auth/status."""
         url = f"{self.base_url}/auth/status"
-        try:
-            async with self._session.get(
-                url,
-                timeout=aiohttp.ClientTimeout(total=self._timeout),
-                ssl=self._ssl_option,
-            ) as resp:
-                if resp.status >= 400:
-                    text = await resp.text()
-                    raise OverdriveConnectionError(
-                        f"GET /auth/status failed with HTTP {resp.status}: {text[:200]}"
-                    )
-                data: dict[str, Any] = await resp.json(content_type=None)
-        except (aiohttp.ClientError, TimeoutError, OSError) as err:
-            raise OverdriveConnectionError(
-                f"Cannot reach OverDrive at {self.base_url}: {err}"
-            ) from err
+        data: dict[str, Any] = {}
+        for retry in range(2):
+            try:
+                async with self._session.get(
+                    url,
+                    headers={"Connection": "close"},
+                    timeout=aiohttp.ClientTimeout(total=self._timeout),
+                    ssl=self._ssl_option,
+                ) as resp:
+                    if resp.status >= 400:
+                        text = await resp.text()
+                        raise OverdriveConnectionError(
+                            f"GET /auth/status failed with HTTP {resp.status}: {text[:200]}"
+                        )
+                    data = await resp.json(content_type=None)
+                    break
+            except (aiohttp.ClientError, TimeoutError, OSError) as err:
+                if retry == 0:
+                    await asyncio.sleep(_GET_RETRY_DELAY)
+                    continue
+                raise OverdriveConnectionError(
+                    f"Cannot reach OverDrive at {self.base_url}: {err}"
+                ) from err
 
         device_id = data.get("deviceId")
         if isinstance(device_id, str) and device_id and device_id != "unknown":
@@ -191,6 +200,7 @@ class OverdriveApiClient:
             try:
                 async with self._session.post(
                     url,
+                    headers={"Connection": "close"},
                     json={"token": full_token},
                     timeout=aiohttp.ClientTimeout(total=self._timeout),
                     ssl=self._ssl_option,
@@ -238,13 +248,21 @@ class OverdriveApiClient:
         expect_json: bool = True,
         allow_404: bool = False,
     ) -> Any:
-        """Execute an authenticated HTTP request, retrying once on HTTP 401."""
+        """Execute an authenticated HTTP request with 401 refresh and GET retry."""
         req_timeout = aiohttp.ClientTimeout(total=timeout or self._timeout)
         url = f"{self.base_url}{path}"
+        is_idempotent_get = method.upper() == "GET"
+        force_reauth = False
+        auth_retries = 0
+        transient_retries = 0
 
-        for attempt in range(2):
-            token = await self.async_authenticate(force=(attempt == 1))
-            headers = {"Authorization": f"Bearer {token}"}
+        while True:
+            token = await self.async_authenticate(force=force_reauth)
+            force_reauth = False
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Connection": "close",
+            }
             try:
                 async with self._session.request(
                     method,
@@ -256,7 +274,9 @@ class OverdriveApiClient:
                 ) as resp:
                     if resp.status == 401:
                         self.invalidate_token()
-                        if attempt == 0:
+                        if auth_retries == 0:
+                            auth_retries += 1
+                            force_reauth = True
                             continue
                         raise OverdriveAuthError("Session token rejected (HTTP 401)")
                     if resp.status == 404 and allow_404:
@@ -284,11 +304,13 @@ class OverdriveApiClient:
                             ) from err
                     return await resp.read()
             except (aiohttp.ClientError, TimeoutError, OSError) as err:
+                if is_idempotent_get and transient_retries == 0:
+                    transient_retries += 1
+                    await asyncio.sleep(_GET_RETRY_DELAY)
+                    continue
                 raise OverdriveConnectionError(
                     f"Request {method} {path} failed: {err}"
                 ) from err
-
-        raise OverdriveAuthError("Authentication retry exhausted")
 
     async def _async_post_command(
         self,

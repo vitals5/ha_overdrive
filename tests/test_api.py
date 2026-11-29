@@ -41,6 +41,11 @@ class MockOverdriveServerState:
     step_up_next_unlock: bool = False
     fail_next_lock: bool = False
     posted_commands: list[tuple[str, dict[str, object]]] = field(default_factory=list)
+    drop_next_status: bool = False
+    status_calls: int = 0
+    drop_next_post: bool = False
+    post_drop_attempts: int = 0
+    connection_headers: list[str] = field(default_factory=list)
 
 
 def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
@@ -75,8 +80,15 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
         return web.json_response({"success": False, "error": "Invalid device token"})
 
     async def handle_status(request: web.Request) -> web.Response:
+        state.connection_headers.append(request.headers.get("Connection", ""))
         if not _is_authed(request):
             return web.json_response({"error": "Unauthorized"}, status=401)
+        state.status_calls += 1
+        if state.drop_next_status:
+            state.drop_next_status = False
+            assert request.transport is not None
+            request.transport.close()
+            return web.Response(status=200)
         return web.json_response(
             {
                 "status": "ok",
@@ -267,6 +279,12 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
     async def handle_generic_command(request: web.Request) -> web.Response:
         if not _is_authed(request):
             return web.json_response({"error": "Unauthorized"}, status=401)
+        if request.path == "/api/vehicle/find-car" and state.drop_next_post:
+            state.drop_next_post = False
+            state.post_drop_attempts += 1
+            assert request.transport is not None
+            request.transport.close()
+            return web.Response(status=200)
         body = await request.json()
         state.posted_commands.append((request.path, body))
         if request.path == "/api/vehicle/unlock" and state.step_up_next_unlock:
@@ -526,3 +544,31 @@ async def test_vehicle_reads_commands_and_error_handling(
 
         with pytest.raises(OverdriveCommandError, match="No mode specified"):
             await client.async_set_recording_mode("")
+
+
+async def test_connection_close_header_and_get_retry_without_post_retry(
+    mock_overdrive: tuple[MockOverdriveServerState, TestServer],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Retry transient GET disconnects once, send Connection: close, never retry POST."""
+    state, server = mock_overdrive
+
+    async def fast_sleep(_: float) -> None:
+        return None
+
+    monkeypatch.setattr("custom_components.overdrive.api.asyncio.sleep", fast_sleep)
+
+    async with aiohttp.ClientSession() as session:
+        client = OverdriveApiClient(session, server.host, server.port, "secret1234")
+        await client.async_authenticate()
+
+        state.drop_next_status = True
+        status = await client.async_get_status()
+        assert status["appVersion"] == "v66.0"
+        assert state.status_calls == 2
+        assert all(hdr.lower() == "close" for hdr in state.connection_headers)
+
+        state.drop_next_post = True
+        with pytest.raises(OverdriveConnectionError):
+            await client.async_find_car()
+        assert state.post_drop_attempts == 1

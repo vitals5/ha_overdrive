@@ -43,12 +43,14 @@
         "data": {
           "scan_interval": "Status-Abfrageintervall (Sekunden)",
           "stream_idle_timeout": "Stream-Leerlauf-Timeout (Sekunden)",
-          "notification_poll_interval": "Benachrichtigungs-Abfrageintervall (Sekunden)"
+          "notification_poll_interval": "Benachrichtigungs-Abfrageintervall (Sekunden)",
+          "offline_grace_period": "Offline-Kulanzzeit (Sekunden)"
         },
         "data_description": {
           "scan_interval": "Wie oft Home Assistant den OverDrive-Status abruft (10-300s)",
           "stream_idle_timeout": "Wartezeit vor dem Schließen von /ws nach Trennung des letzten Viewers (2-60s)",
-          "notification_poll_interval": "Wie oft Home Assistant /api/notifications/log auf neue Ereignisse prüft (5-300s)"
+          "notification_poll_interval": "Wie oft Home Assistant /api/notifications/log auf neue Ereignisse prüft (5-300s)",
+          "offline_grace_period": "Wie lange zwischengespeicherte Entitätswerte bei kurzen Park-/WLAN-Unterbrechungen verfügbar bleiben, bevor sie auf Nicht verfügbar wechseln (0-1800s; 0 = sofort)"
         }
       }
     }
@@ -287,6 +289,9 @@
       }
     },
     "binary_sensor": {
+      "connected": {
+        "name": "Verbindung"
+      },
       "ignition": {
         "name": "Zündung (ACC)"
       },

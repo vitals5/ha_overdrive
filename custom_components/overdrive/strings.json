@@ -43,12 +43,14 @@
         "data": {
           "scan_interval": "Status polling interval (seconds)",
           "stream_idle_timeout": "Stream idle timeout (seconds)",
-          "notification_poll_interval": "Notification polling interval (seconds)"
+          "notification_poll_interval": "Notification polling interval (seconds)",
+          "offline_grace_period": "Offline grace period (seconds)"
         },
         "data_description": {
           "scan_interval": "How often Home Assistant polls OverDrive status (10-300s)",
           "stream_idle_timeout": "Grace period before closing /ws after the last viewer disconnects (2-60s)",
-          "notification_poll_interval": "How often Home Assistant polls /api/notifications/log for new events (5-300s)"
+          "notification_poll_interval": "How often Home Assistant polls /api/notifications/log for new events (5-300s)",
+          "offline_grace_period": "How long cached entity states remain available during transient parked Wi-Fi or head-unit drops before becoming Unavailable (0-1800s; 0 disables)"
         }
       }
     }
@@ -287,6 +289,9 @@
       }
     },
     "binary_sensor": {
+      "connected": {
+        "name": "Connection"
+      },
       "ignition": {
         "name": "Ignition (ACC)"
       },

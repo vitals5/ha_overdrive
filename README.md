@@ -64,7 +64,7 @@
 - **Local-First Architecture (`iot_class: local_polling`)**: Communicates directly with OverDrive on your BYD head unit (default port `8080`) using JWT session authentication with automatic token refresh.
 - **Zero External PyPI Dependencies (`requirements: []`)**: Ships a pure-Python ISO/IEC 13818-1 MPEG-TS muxer over an isolated local loopback HTTP bridge — no transcoding and no extra packages required.
 - **Battery- & GPU-Friendly Streaming**: Background snapshot refreshes never wake the camera encoder pipeline, and the upstream `/ws` H.264 stream automatically closes after a configurable idle timeout once the last Home Assistant viewer disconnects.
-- **Complete Vehicle Telemetry & Controls**: Exposes **95 entities across 12 Home Assistant platforms** (`camera`, `sensor`, `binary_sensor`, `device_tracker`, `lock`, `climate`, `cover`, `switch`, `number`, `select`, `button`, and `event`).
+- **Complete Vehicle Telemetry & Controls**: Exposes **96 entities across 12 Home Assistant platforms** (`camera`, `sensor`, `binary_sensor`, `device_tracker`, `lock`, `climate`, `cover`, `switch`, `number`, `select`, `button`, and `event`).
 - **BEV & PHEV Aware**: Hybrid-only entities (fuel range, fuel level, fuel cap, HEV odometer) are enabled automatically on PHEVs and kept disabled by default on pure BEVs. Trim-dependent controls (charge cap, AC current limit, seat ventilation) adapt automatically based on vehicle capability flags.
 - **Full Localization**: Complete English (`en`) and German (`de`) translations for config flow, options, entity names, enum sensor states, selects, and notification event types.
 
@@ -133,6 +133,7 @@ Select **Configure** on the **BYD OverDrive** integration card to tune polling a
 | **Status polling interval** | `10–300 s` | `30 s` | Interval for polling `/status`, `/api/vehicle/state`, surveillance, and charge settings |
 | **Stream idle timeout** | `2–60 s` | `5 s` | Grace period before closing `/ws` after the last camera viewer disconnects |
 | **Notification polling interval** | `5–300 s` | `10 s` | Interval for incremental polling of `/api/notifications/log` |
+| **Offline grace period** | `0–1800 s` | `300 s` | How long cached telemetry stays available during brief parked Wi-Fi or head-unit drops (`0` disables grace caching) |
 
 ### Remote Access Outside Your Home LAN
 
@@ -194,6 +195,7 @@ All entities are grouped under a single device: **`BYD OverDrive (<device_id>)`*
 
 | Entity | Device Class | Description |
 | --- | --- | --- |
+| `Connection` | `connectivity` | Live OverDrive reachability (Diagnostic; always available, updates immediately when grace period holds cached state) |
 | `Ignition (ACC)` | `power` | Vehicle ACC / ignition state |
 | `Charging` | `battery_charging` | Active HV battery charging |
 | `Plugged In` | `plug` | Charge cable connected |
@@ -384,7 +386,7 @@ cards:
 
 | Symptom | Cause & Fix |
 | --- | --- |
-| **Unavailable while parked** | Head unit deep-slept or disconnected from Wi-Fi/VPN; verify OverDrive keep-alive settings and IP reachability. |
+| **Unavailable while parked** | Head unit deep-slept or briefly dropped/cycled Wi-Fi; increase **Offline grace period** (default `300 s`) or **Status polling interval** in integration Options, verify OverDrive keep-alive, and monitor `binary_sensor.<device>_connection`. |
 | **Rate limited during login (`429`)** | Too many wrong Access Code attempts; wait 30 seconds and verify the code in OverDrive → Dashboard. |
 | **Action fails with `HTTP 428`** | OverDrive's biometric StepUpGate blocked the remote sensitive action; disable or adjust the gate inside OverDrive if unattended remote control is desired. |
 | **Multiple streams stutter or switch angles** | OverDrive has a single shared H.264 encoder; show `Mosaic (360°)` or a single `Live View` entity on dashboards. |

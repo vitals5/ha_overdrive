@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit BYD OverDrive verbinden",
+        "description": "Gib die IP-Adresse und den Access Code aus der OverDrive-App in deinem BYD-Fahrzeug ein (OverDrive-App -> Dashboard -> Access Code).",
+        "data": {
+          "host": "Host oder IP-Adresse",
+          "port": "Port",
+          "access_code": "Access Code",
+          "use_ssl": "HTTPS verwenden"
+        },
+        "data_description": {
+          "host": "Lokale IP-Adresse oder Hostname der BYD-Headunit",
+          "port": "HTTP/WebSocket-Serverport (Standard: 8080)",
+          "access_code": "Access Code aus OverDrive (einfacher Code oder deviceId-Code)",
+          "use_ssl": "Nur aktivieren, wenn eine HTTPS-Verbindung genutzt wird"
+        }
+      },
+      "reauth_confirm": {
+        "title": "BYD OverDrive erneut authentifizieren",
+        "description": "Deine OverDrive-Sitzung für {host} wurde abgelehnt. Bitte gib den aktuellen Access Code aus der OverDrive-App ein.",
+        "data": {
+          "access_code": "Access Code"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zu OverDrive unter dem angegebenen Host und Port fehlgeschlagen.",
+      "invalid_auth": "Ungültiger Access Code.",
+      "rate_limited": "Zu viele fehlgeschlagene Anmeldeversuche. Bitte 30 Sekunden warten.",
+      "unknown": "Unerwarteter Fehler bei der Verbindung zu OverDrive."
+    },
+    "abort": {
+      "already_configured": "Dieses BYD-OverDrive-Gerät ist bereits eingerichtet.",
+      "reauth_successful": "Erneute Authentifizierung erfolgreich."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BYD OverDrive Optionen",
+        "data": {
+          "scan_interval": "Status-Abfrageintervall (Sekunden)",
+          "stream_idle_timeout": "Stream-Leerlauf-Timeout (Sekunden)"
+        },
+        "data_description": {
+          "scan_interval": "Wie oft Home Assistant den OverDrive-Status abruft (10-300s)",
+          "stream_idle_timeout": "Wartezeit vor dem Schließen von /ws nach Trennung des letzten Viewers (2-60s)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "camera": {
+      "live_view": {
+        "name": "Live-Ansicht"
+      },
+      "mosaic": {
+        "name": "Mosaik (360°)"
+      },
+      "front": {
+        "name": "Vorne"
+      },
+      "right": {
+        "name": "Rechts"
+      },
+      "rear": {
+        "name": "Hinten"
+      },
+      "left": {
+        "name": "Links"
+      },
+      "oem_dashcam": {
+        "name": "OEM-Dashcam"
+      },
+      "all_with_dvr": {
+        "name": "Alle Kameras + DVR"
+      }
+    },
+    "select": {
+      "stream_quality": {
+        "name": "Stream-Qualität",
+        "state": {
+          "ultra_low": "Sehr niedrig (400k)",
+          "low": "Niedrig (600k)",
+          "medium": "Mittel (1M)",
+          "high": "Hoch (1.5M)",
+          "ultra_high": "Sehr hoch (2.5M)",
+          "smooth": "Flüssig (3.5M)",
+          "max": "Maximal (5M)"
+        }
+      },
+      "camera_view": {
+        "name": "Kamera-Ansicht",
+        "state": {
+          "mosaic": "Mosaik (360°)",
+          "front": "Vorne",
+          "right": "Rechts",
+          "rear": "Hinten",
+          "left": "Links",
+          "oem_dashcam": "OEM-Dashcam",
+          "all_with_dvr": "Alle Kameras + DVR"
+        }
+      }
+    }
+  }
+}

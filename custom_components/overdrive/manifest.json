@@ -1,0 +1,13 @@
+{
+  "domain": "overdrive",
+  "name": "BYD OverDrive",
+  "after_dependencies": ["stream"],
+  "codeowners": ["@vitals5"],
+  "config_flow": true,
+  "documentation": "https://github.com/vitals5/ha_overdrive",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/vitals5/ha_overdrive/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

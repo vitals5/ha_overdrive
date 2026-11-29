@@ -1,0 +1,84 @@
+# BYD OverDrive for Home Assistant
+
+[![Validate](https://github.com/vitals5/ha_overdrive/actions/workflows/validate.yml/badge.svg)](https://github.com/vitals5/ha_overdrive/actions/workflows/validate.yml)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+
+Home Assistant custom integration for [OverDrive](https://github.com/yash-srivastava/Overdrive-release) running on BYD DiLink infotainment head units (port `8080`).
+
+## Features
+
+- **Live Camera Streams** via Home Assistant's native `stream` integration (works in dashboards, Picture Glance / Picture Entity cards, mobile companion app, WebRTC/go2rtc, etc.):
+  - **Live View** (`camera.<device>_live_view`) — streams whichever view is currently active on OverDrive
+  - **Mosaic (360°)** (`camera.<device>_mosaic`) — 2×2 surround-view mosaic of all four AVM cameras
+  - **Front**, **Right**, **Rear**, **Left** (`camera.<device>_front`, `_right`, `_rear`, `_left`) — individual surround-view quadrants
+  - **OEM Dashcam** (`camera.<device>_oem_dashcam`) — factory forward DVR camera (when supported/enabled in OverDrive)
+  - **All Cameras + DVR** (`camera.<device>_all_with_dvr`) — combined 5-camera view (enabled automatically if your vehicle supports concurrent AVM + DVR)
+- **Stream Controls**:
+  - **Camera View** (`select.<device>_camera_view`) — switch the active OverDrive view mode
+  - **Stream Quality** (`select.<device>_stream_quality`) — switch between `ultra_low`, `low`, `medium`, `high`, `ultra_high`, `smooth`, and `max`
+- **Local & Efficient Architecture**:
+  - Communicates directly over your local network (`http://<car-ip>:8080` or `https://...`) using OverDrive's JWT session authentication and `/ws` Annex-B H.264 WebSocket stream.
+  - Converts OverDrive's raw Annex-B H.264 stream into a compliant MPEG-TS feed on a local loopback bridge with **zero external PyPI dependencies** and **no video re-encoding**.
+  - Never wakes the vehicle's GPU/camera pipeline during background snapshot polling; closes the upstream `/ws` stream automatically after all Home Assistant viewers disconnect so OverDrive can enter its idle state.
+  - Built on `DataUpdateCoordinator` and a shared `OverdriveEntity` base class for future vehicle telemetry sensors and controls.
+
+---
+
+## Finding Your OverDrive Access Code
+
+1. Open the **OverDrive** app on your BYD head unit (or open `http://<car-ip>:8080` in a browser on the car).
+2. Go to **Dashboard → Access Code**.
+3. Note the **Access Code** (8–20 alphanumeric characters). You can enter either the bare Access Code or the full `deviceId-accessCode` token during setup.
+
+---
+
+## Installation
+
+### Option 1: HACS (Custom Repository)
+
+1. Open **HACS** in Home Assistant.
+2. Click the top-right menu (`⋮`) → **Custom repositories**.
+3. Add `https://github.com/vitals5/ha_overdrive` with category **Integration**.
+4. Search for **BYD OverDrive** and install it.
+5. Restart Home Assistant.
+
+### Option 2: Manual Installation
+
+1. Copy `custom_components/overdrive` into `<config>/custom_components/overdrive`.
+2. Restart Home Assistant.
+
+---
+
+## Configuration
+
+1. Go to **Settings → Devices & Services → Add Integration**.
+2. Search for **BYD OverDrive**.
+3. Enter:
+   - **Host**: IP address or hostname of your BYD vehicle (e.g. `192.168.1.50`)
+   - **Port**: `8080` (default)
+   - **Access Code**: Your OverDrive Access Code
+   - **Use HTTPS**: Enable only if connecting through an HTTPS proxy/tunnel
+
+### Options
+
+Click **Configure** on the integration entry to adjust:
+- **Status polling interval** (`10–300` seconds, default `30`)
+- **Stream idle timeout** (`2–60` seconds, default `5`) — grace period before closing the upstream `/ws` connection when the last viewer stops watching
+
+---
+
+## Notes on OverDrive's Single Camera Encoder
+
+OverDrive exposes **one** shared H.264 live stream encoder on `/ws`. Switching between camera entities (e.g. Front → Rear) switches the active OverDrive view mode.
+
+> **Dashboard Tip:** For multi-tile dashboards, avoid opening several individual camera live streams simultaneously (as each stream requests a different view mode on the single encoder). Instead, either display **Mosaic (360°)**, or display **Live View** together with the **Camera View** `select` entity.
+
+---
+
+## Roadmap
+
+The integration is structured to expand cleanly on the existing `/status` coordinator and OverDrive APIs:
+- Battery SOC, range, and charging state sensors
+- ACC / ignition, gear, recording, and safe-zone binary sensors
+- Doors, windows, lock, and tyre pressure sensors
+- Surveillance / Sentry mode switches and vehicle control actions

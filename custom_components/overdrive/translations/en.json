@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to BYD OverDrive",
+        "description": "Enter the IP address and Access Code shown in the OverDrive app on your BYD vehicle (OverDrive app -> Dashboard -> Access Code).",
+        "data": {
+          "host": "Host or IP address",
+          "port": "Port",
+          "access_code": "Access Code",
+          "use_ssl": "Use HTTPS"
+        },
+        "data_description": {
+          "host": "Local IP address or hostname of the BYD head unit",
+          "port": "HTTP/WebSocket server port (default: 8080)",
+          "access_code": "Access Code shown in OverDrive (bare code or deviceId-code)",
+          "use_ssl": "Enable only when connecting over HTTPS"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate BYD OverDrive",
+        "description": "Your OverDrive session for {host} was rejected. Enter the current Access Code from the OverDrive app.",
+        "data": {
+          "access_code": "Access Code"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to OverDrive on the specified host and port.",
+      "invalid_auth": "Invalid Access Code.",
+      "rate_limited": "Too many failed login attempts. Wait 30 seconds and try again.",
+      "unknown": "Unexpected error while connecting to OverDrive."
+    },
+    "abort": {
+      "already_configured": "This BYD OverDrive device is already configured.",
+      "reauth_successful": "Reauthentication was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BYD OverDrive Options",
+        "data": {
+          "scan_interval": "Status polling interval (seconds)",
+          "stream_idle_timeout": "Stream idle timeout (seconds)"
+        },
+        "data_description": {
+          "scan_interval": "How often Home Assistant polls OverDrive status (10-300s)",
+          "stream_idle_timeout": "Grace period before closing /ws after the last viewer disconnects (2-60s)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "camera": {
+      "live_view": {
+        "name": "Live View"
+      },
+      "mosaic": {
+        "name": "Mosaic (360°)"
+      },
+      "front": {
+        "name": "Front"
+      },
+      "right": {
+        "name": "Right"
+      },
+      "rear": {
+        "name": "Rear"
+      },
+      "left": {
+        "name": "Left"
+      },
+      "oem_dashcam": {
+        "name": "OEM Dashcam"
+      },
+      "all_with_dvr": {
+        "name": "All Cameras + DVR"
+      }
+    },
+    "select": {
+      "stream_quality": {
+        "name": "Stream Quality",
+        "state": {
+          "ultra_low": "Ultra Low (400k)",
+          "low": "Low (600k)",
+          "medium": "Medium (1M)",
+          "high": "High (1.5M)",
+          "ultra_high": "Ultra High (2.5M)",
+          "smooth": "Smooth (3.5M)",
+          "max": "Max (5M)"
+        }
+      },
+      "camera_view": {
+        "name": "Camera View",
+        "state": {
+          "mosaic": "Mosaic (360°)",
+          "front": "Front",
+          "right": "Right",
+          "rear": "Rear",
+          "left": "Left",
+          "oem_dashcam": "OEM Dashcam",
+          "all_with_dvr": "All Cameras + DVR"
+        }
+      }
+    }
+  }
+}

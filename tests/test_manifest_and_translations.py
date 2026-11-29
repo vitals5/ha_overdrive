@@ -7,6 +7,8 @@ import json
 import py_compile
 from pathlib import Path
 
+from PIL import Image
+
 from custom_components.overdrive.const import (
     AC_CHARGE_CURRENT_LIMIT_OPTIONS,
     BATTERY_12V_LEVEL_OPTIONS,
@@ -156,3 +158,60 @@ def test_all_integration_python_files_compile() -> None:
     assert len(py_files) >= 18
     for py_file in py_files:
         py_compile.compile(str(py_file), doraise=True)
+
+
+def test_brand_assets_conform_to_ha_hacs_standard() -> None:
+    """Verify local brand/ PNG assets satisfy HA 2026.3+ and HACS/brands rules."""
+    brand_dir = INTEGRATION_DIR / "brand"
+    expected_files = {
+        "icon.png",
+        "icon@2x.png",
+        "dark_icon.png",
+        "dark_icon@2x.png",
+        "logo.png",
+        "logo@2x.png",
+        "dark_logo.png",
+        "dark_logo@2x.png",
+    }
+    actual_files = {p.name for p in brand_dir.iterdir() if p.is_file()}
+    assert actual_files == expected_files
+
+    sizes: dict[str, tuple[int, int]] = {}
+    raw_bytes: dict[str, bytes] = {}
+    for name in expected_files:
+        path = brand_dir / name
+        raw_bytes[name] = path.read_bytes()
+        with Image.open(path) as img:
+            assert img.format == "PNG", name
+            assert img.mode == "RGBA", name
+            sizes[name] = img.size
+
+    assert sizes["icon.png"] == (256, 256)
+    assert sizes["dark_icon.png"] == (256, 256)
+    assert sizes["icon@2x.png"] == (512, 512)
+    assert sizes["dark_icon@2x.png"] == (512, 512)
+
+    for logo_1x, logo_2x in (("logo.png", "logo@2x.png"), ("dark_logo.png", "dark_logo@2x.png")):
+        w1, h1 = sizes[logo_1x]
+        w2, h2 = sizes[logo_2x]
+        assert 128 <= min(w1, h1) <= 256, logo_1x
+        assert 256 <= min(w2, h2) <= 512, logo_2x
+        assert (w2, h2) == (w1 * 2, h1 * 2)
+
+    distinct_pairs = (
+        ("icon.png", "logo.png"),
+        ("icon@2x.png", "logo@2x.png"),
+        ("dark_icon.png", "dark_logo.png"),
+        ("dark_icon@2x.png", "dark_logo@2x.png"),
+        ("icon.png", "dark_icon.png"),
+        ("icon@2x.png", "dark_icon@2x.png"),
+        ("logo.png", "dark_logo.png"),
+        ("logo@2x.png", "dark_logo@2x.png"),
+        ("icon.png", "icon@2x.png"),
+        ("logo.png", "logo@2x.png"),
+        ("dark_icon.png", "dark_icon@2x.png"),
+        ("dark_logo.png", "dark_logo@2x.png"),
+    )
+    for left, right in distinct_pairs:
+        assert raw_bytes[left] != raw_bytes[right], (left, right)
+

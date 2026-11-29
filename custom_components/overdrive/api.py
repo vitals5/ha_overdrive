@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import secrets
 import time
 from typing import Any
@@ -10,11 +11,17 @@ from urllib.parse import quote, urlencode
 
 import aiohttp
 
-from .const import VIEW_MODE_ALL_WITH_DVR, VIEW_MODE_OEM_DASHCAM
+from .const import (
+    RECORDING_MODE_TO_API,
+    VIEW_MODE_ALL_WITH_DVR,
+    VIEW_MODE_OEM_DASHCAM,
+)
 
 _AVM_POLL_DELAYS = (0.5, 1.0, 2.0, 3.0, 4.0)
 _DVR_POLL_DELAYS = (0.5, 1.0, 1.5, 2.0, 3.0, 3.0, 4.0)
 _DVR_VIEW_MODES = frozenset({VIEW_MODE_OEM_DASHCAM, VIEW_MODE_ALL_WITH_DVR})
+_VALID_TRUNK_ACTIONS = frozenset({"open", "close", "stop"})
+_VALID_SEAT_ACTIONS = frozenset({"heating", "ventilation"})
 
 
 class OverdriveError(Exception):
@@ -40,6 +47,10 @@ class OverdriveRateLimitError(OverdriveAuthError):
 
 class OverdriveStreamError(OverdriveError):
     """Raised when a stream view or quality operation fails."""
+
+
+class OverdriveCommandError(OverdriveError):
+    """Raised when a vehicle or surveillance control command is rejected."""
 
 
 def _format_host(host: str) -> str:
@@ -252,8 +263,15 @@ class OverdriveApiClient:
                         return None
                     if resp.status >= 400:
                         text = await resp.text()
+                        detail = _extract_error_detail(text)
+                        if resp.status == 428:
+                            raise OverdriveCommandError(
+                                detail
+                                or "Biometric confirmation required in OverDrive (HTTP 428)",
+                                status=428,
+                            )
                         raise OverdriveError(
-                            f"HTTP {resp.status} for {method} {path}: {text[:200]}",
+                            f"HTTP {resp.status} for {method} {path}: {detail}",
                             status=resp.status,
                         )
                     if expect_json:
@@ -272,11 +290,61 @@ class OverdriveApiClient:
 
         raise OverdriveAuthError("Authentication retry exhausted")
 
+    async def _async_post_command(
+        self,
+        path: str,
+        json_body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """POST a vehicle or system control command and validate its JSON result."""
+        payload = {} if json_body is None else json_body
+        data = await self._async_request("POST", path, json_body=payload)
+        if not isinstance(data, dict):
+            raise OverdriveCommandError(f"Unexpected response payload from {path}")
+        if data.get("success") is False or data.get("status") == "error":
+            detail = data.get("error") or data.get("message") or f"Command {path} failed"
+            raise OverdriveCommandError(str(detail))
+        return data
+
     async def async_get_status(self) -> dict[str, Any]:
         """Fetch vehicle and daemon status from GET /status."""
         data = await self._async_request("GET", "/status")
         if not isinstance(data, dict):
             raise OverdriveError("Unexpected /status payload type")
+        return data
+
+    async def async_get_vehicle_state(self) -> dict[str, Any]:
+        """Fetch detailed BYD vehicle state from GET /api/vehicle/state."""
+        data = await self._async_request("GET", "/api/vehicle/state")
+        if not isinstance(data, dict):
+            raise OverdriveError("Unexpected /api/vehicle/state payload type")
+        return data
+
+    async def async_get_surveillance_status(self) -> dict[str, Any]:
+        """Fetch sentry/surveillance state from GET /api/surveillance/status."""
+        data = await self._async_request("GET", "/api/surveillance/status")
+        if not isinstance(data, dict):
+            raise OverdriveError("Unexpected /api/surveillance/status payload type")
+        return data
+
+    async def async_get_charge_cap(self) -> dict[str, Any]:
+        """Fetch charge limit status from GET /api/vehicle/charge-cap."""
+        data = await self._async_request("GET", "/api/vehicle/charge-cap")
+        if not isinstance(data, dict):
+            raise OverdriveError("Unexpected /api/vehicle/charge-cap payload type")
+        return data
+
+    async def async_get_ac_charge_current_limit(self) -> dict[str, Any]:
+        """Fetch AC charge current limit from GET /api/vehicle/ac-charge-current-limit."""
+        data = await self._async_request("GET", "/api/vehicle/ac-charge-current-limit")
+        if not isinstance(data, dict):
+            raise OverdriveError("Unexpected /api/vehicle/ac-charge-current-limit payload type")
+        return data
+
+    async def async_get_recording_mode(self) -> dict[str, Any]:
+        """Fetch configured dashcam recording mode from GET /api/recording/mode."""
+        data = await self._async_request("GET", "/api/recording/mode")
+        if not isinstance(data, dict):
+            raise OverdriveError("Unexpected /api/recording/mode payload type")
         return data
 
     async def async_get_stream_status(self) -> dict[str, Any]:
@@ -417,3 +485,140 @@ class OverdriveApiClient:
         ws_url = f"{self.ws_base_url}/ws?token={quote(token, safe='')}"
         headers = {"Authorization": f"Bearer {token}"}
         return ws_url, headers
+
+    async def async_lock(self) -> dict[str, Any]:
+        """Lock vehicle doors via POST /api/vehicle/lock."""
+        return await self._async_post_command("/api/vehicle/lock", {})
+
+    async def async_unlock(self) -> dict[str, Any]:
+        """Unlock vehicle doors via POST /api/vehicle/unlock."""
+        return await self._async_post_command("/api/vehicle/unlock", {})
+
+    async def async_find_car(self) -> dict[str, Any]:
+        """Trigger car finder horn/lights via POST /api/vehicle/find-car."""
+        return await self._async_post_command("/api/vehicle/find-car", {})
+
+    async def async_flash_lights(self) -> dict[str, Any]:
+        """Flash vehicle lights via POST /api/vehicle/flash."""
+        return await self._async_post_command("/api/vehicle/flash", {})
+
+    async def async_vehicle_power(self, on: bool) -> dict[str, Any]:
+        """Turn vehicle ignition/power on or off."""
+        path = "/api/vehicle/power-on" if on else "/api/vehicle/power-off"
+        return await self._async_post_command(path, {})
+
+    async def async_trunk(self, action: str) -> dict[str, Any]:
+        """Control vehicle trunk (`open`, `close`, or `stop`)."""
+        normalized = action.strip().lower()
+        if normalized not in _VALID_TRUNK_ACTIONS:
+            raise ValueError(f"Unsupported trunk action: {action}")
+        return await self._async_post_command("/api/vehicle/trunk", {"action": normalized})
+
+    async def async_window_vent(self) -> dict[str, Any]:
+        """Open all windows to ventilation crack via POST /api/vehicle/window."""
+        return await self._async_post_command("/api/vehicle/window", {"action": "vent"})
+
+    async def async_window_command(self, area: int, command: int) -> dict[str, Any]:
+        """Send an open/close/stop command to a window area (`0` = all)."""
+        return await self._async_post_command(
+            "/api/vehicle/window",
+            {"area": int(area), "command": int(command)},
+        )
+
+    async def async_window_position(self, area: int, target_percent: int) -> dict[str, Any]:
+        """Move a window, sunroof, or sunshade (`1..6`) to `targetPercent` (`0..100`)."""
+        clamped = max(0, min(100, int(target_percent)))
+        return await self._async_post_command(
+            "/api/vehicle/window",
+            {"area": int(area), "targetPercent": clamped},
+        )
+
+    async def async_climate_action(self, action: str, **params: Any) -> dict[str, Any]:
+        """Execute a climate control action via POST /api/vehicle/climate."""
+        body: dict[str, Any] = {"action": action}
+        body.update(params)
+        return await self._async_post_command("/api/vehicle/climate", body)
+
+    async def async_seat_control(self, action: str, position: int, level: int) -> dict[str, Any]:
+        """Set seat heating or ventilation level (`0..2`) for driver (`1`) or passenger (`2`)."""
+        normalized = action.strip().lower()
+        if normalized not in _VALID_SEAT_ACTIONS:
+            raise ValueError(f"Unsupported seat action: {action}")
+        return await self._async_post_command(
+            "/api/vehicle/seat",
+            {
+                "action": normalized,
+                "position": int(position),
+                "level": max(0, min(2, int(level))),
+            },
+        )
+
+    async def async_light_control(self, target: str, enable: bool) -> dict[str, Any]:
+        """Toggle a vehicle light target via POST /api/vehicle/lights."""
+        return await self._async_post_command(
+            "/api/vehicle/lights",
+            {"target": target, "enable": bool(enable)},
+        )
+
+    async def async_set_battery_heat(self, enabled: bool) -> dict[str, Any]:
+        """Enable or disable high-voltage battery preheating."""
+        return await self._async_post_command(
+            "/api/vehicle/battery-heat",
+            {"enabled": bool(enabled)},
+        )
+
+    async def async_start_charging(self) -> dict[str, Any]:
+        """Start vehicle charging immediately via POST /api/vehicle/start-charging."""
+        return await self._async_post_command("/api/vehicle/start-charging", {})
+
+    async def async_set_charge_cap(
+        self,
+        *,
+        percent: int | None = None,
+        enabled: bool | None = None,
+    ) -> dict[str, Any]:
+        """Configure OverDrive target charge percentage (`50..100`) and/or enable flag."""
+        if percent is None and enabled is None:
+            raise ValueError("At least one of percent or enabled must be specified")
+        body: dict[str, Any] = {}
+        if percent is not None:
+            body["percent"] = max(50, min(100, int(percent)))
+        if enabled is not None:
+            body["enabled"] = bool(enabled)
+        return await self._async_post_command("/api/vehicle/charge-cap", body)
+
+    async def async_set_ac_charge_current_limit(self, state: int) -> dict[str, Any]:
+        """Set AC charging current limit (`1=6A .. 5=Max`)."""
+        val = int(state)
+        if val < 1 or val > 5:
+            raise ValueError(f"AC charge current limit state must be 1..5, got {state}")
+        return await self._async_post_command(
+            "/api/vehicle/ac-charge-current-limit",
+            {"state": val},
+        )
+
+    async def async_set_surveillance(self, enabled: bool) -> dict[str, Any]:
+        """Enable or disable Sentry surveillance monitoring."""
+        path = "/api/surveillance/enable" if enabled else "/api/surveillance/disable"
+        return await self._async_post_command(path, {})
+
+    async def async_set_recording_mode(self, mode: str) -> dict[str, Any]:
+        """Set dashcam recording mode via POST /api/recording/mode."""
+        cleaned = mode.strip()
+        api_mode = RECORDING_MODE_TO_API.get(cleaned.lower(), cleaned.upper())
+        return await self._async_post_command("/api/recording/mode", {"mode": api_mode})
+
+
+def _extract_error_detail(text: str) -> str:
+    """Extract a concise `error` or `message` field from a JSON error response body."""
+    stripped = text.strip()
+    if stripped.startswith("{"):
+        try:
+            payload = json.loads(stripped)
+        except ValueError:
+            return stripped[:200]
+        if isinstance(payload, dict):
+            msg = payload.get("error") or payload.get("message")
+            if isinstance(msg, str) and msg.strip():
+                return msg.strip()[:200]
+    return stripped[:200]

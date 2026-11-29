@@ -1,16 +1,26 @@
-"""Select platform for BYD OverDrive streaming quality and active camera view."""
+"""Select platform for BYD OverDrive streaming, recording, and charging limits."""
 
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import OverdriveConfigEntry
-from .const import KEY_TO_VIEW_MODE, VIEW_MODE_TO_KEY
+from .const import (
+    AC_CHARGE_CURRENT_LIMIT_OPTIONS,
+    KEY_TO_AC_CHARGE_CURRENT_LIMIT,
+    KEY_TO_VIEW_MODE,
+    RECORDING_MODE_TO_API,
+    RECORDING_MODES,
+    VIEW_MODE_TO_KEY,
+)
 from .coordinator import OverdriveDataUpdateCoordinator
 from .entity import OverdriveEntity
 from .stream_bridge import OverdriveStreamBridge
+from .telemetry import extract_ac_charge_limit_key, extract_recording_mode
 
 _BASE_VIEW_OPTIONS: tuple[str, ...] = (
     "mosaic",
@@ -33,6 +43,8 @@ async def async_setup_entry(
         [
             OverdriveStreamQualitySelect(runtime.coordinator),
             OverdriveCameraViewSelect(runtime.coordinator, runtime.stream_bridge),
+            OverdriveRecordingModeSelect(runtime.coordinator),
+            OverdriveAcChargeCurrentLimitSelect(runtime.coordinator),
         ]
     )
 
@@ -59,8 +71,9 @@ class OverdriveStreamQualitySelect(OverdriveEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Select a new streaming quality preset."""
-        await self.coordinator.client.async_set_stream_quality(option)
-        await self.coordinator.async_request_refresh()
+        await self._async_execute_command(
+            self.coordinator.client.async_set_stream_quality(option)
+        )
 
 
 class OverdriveCameraViewSelect(OverdriveEntity, SelectEntity):
@@ -102,6 +115,70 @@ class OverdriveCameraViewSelect(OverdriveEntity, SelectEntity):
         """Switch the active OverDrive camera view."""
         mode = KEY_TO_VIEW_MODE.get(option)
         if mode is None:
-            raise ValueError(f"Unsupported camera view option: {option}")
-        await self._stream_bridge.async_switch_view(mode, force=True)
-        await self.coordinator.async_request_refresh()
+            raise HomeAssistantError(f"Unsupported camera view option: {option}")
+        await self._async_execute_command(
+            self._stream_bridge.async_switch_view(mode, force=True)
+        )
+
+
+class OverdriveRecordingModeSelect(OverdriveEntity, SelectEntity):
+    """Select entity for configuring OverDrive's dashcam recording mode."""
+
+    _attr_translation_key = "recording_mode"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:video-outline"
+    _attr_options = list(RECORDING_MODES)
+
+    def __init__(self, coordinator: OverdriveDataUpdateCoordinator) -> None:
+        """Initialize the recording mode select entity."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.data.device_id}_recording_mode"
+
+    @property
+    def current_option(self) -> str | None:
+        """Return the current OverDrive recording mode option."""
+        return extract_recording_mode(self.coordinator.data.status)
+
+    async def async_select_option(self, option: str) -> None:
+        """Set a new dashcam recording mode in OverDrive."""
+        api_mode = RECORDING_MODE_TO_API.get(option)
+        if api_mode is None:
+            raise HomeAssistantError(f"Unsupported recording mode option: {option}")
+        await self._async_execute_command(
+            self.coordinator.client.async_set_recording_mode(api_mode)
+        )
+
+
+class OverdriveAcChargeCurrentLimitSelect(OverdriveEntity, SelectEntity):
+    """Select entity for configuring the BYD AC charging current limit."""
+
+    _attr_translation_key = "ac_charge_current_limit"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:current-ac"
+    _attr_options = list(AC_CHARGE_CURRENT_LIMIT_OPTIONS)
+
+    def __init__(self, coordinator: OverdriveDataUpdateCoordinator) -> None:
+        """Initialize the AC charge current limit select entity."""
+        super().__init__(coordinator)
+        self._attr_unique_id = (
+            f"{coordinator.data.device_id}_ac_charge_current_limit"
+        )
+        self._attr_entity_registry_enabled_default = (
+            coordinator.data.ac_charge_limit.get("supported") is not False
+        )
+
+    @property
+    def current_option(self) -> str | None:
+        """Return the current AC charge current limit option key."""
+        return extract_ac_charge_limit_key(self.coordinator.data.ac_charge_limit)
+
+    async def async_select_option(self, option: str) -> None:
+        """Set a new AC charging current limit (`6a`, `8a`, `10a`, `16a`, `max`)."""
+        state = KEY_TO_AC_CHARGE_CURRENT_LIMIT.get(option)
+        if state is None:
+            raise HomeAssistantError(
+                f"Unsupported AC charge current limit option: {option}"
+            )
+        await self._async_execute_command(
+            self.coordinator.client.async_set_ac_charge_current_limit(state)
+        )

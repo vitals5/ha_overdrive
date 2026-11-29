@@ -13,6 +13,7 @@ from aiohttp.test_utils import TestServer
 from custom_components.overdrive.api import (
     OverdriveApiClient,
     OverdriveAuthError,
+    OverdriveCommandError,
     OverdriveConnectionError,
     OverdriveError,
     OverdriveRateLimitError,
@@ -37,6 +38,9 @@ class MockOverdriveServerState:
     active_view_mode: int = 0
     notifications_unavailable: bool = False
     notification_queries: list[dict[str, str]] = field(default_factory=list)
+    step_up_next_unlock: bool = False
+    fail_next_lock: bool = False
+    posted_commands: list[tuple[str, dict[str, object]]] = field(default_factory=list)
 
 
 def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
@@ -211,6 +215,71 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
             }
         )
 
+    async def handle_vehicle_state(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        return web.json_response(
+            {"success": True, "doors": {"overall": 1}, "climate": {"acOn": False}}
+        )
+
+    async def handle_surveillance_status(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        return web.json_response(
+            {"success": True, "status": {"enabled": True, "active": False, "totalEventsToday": 2}}
+        )
+
+    async def handle_charge_cap(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        if request.method == "POST":
+            body = await request.json()
+            state.posted_commands.append((request.path, body))
+            return web.json_response({"success": True, **body})
+        return web.json_response(
+            {"success": True, "percent": 80, "enabled": True, "supported": True}
+        )
+
+    async def handle_ac_limit(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        if request.method == "POST":
+            body = await request.json()
+            state.posted_commands.append((request.path, body))
+            return web.json_response(
+                {"success": True, "supported": True, "available": True, **body}
+            )
+        return web.json_response(
+            {"success": True, "supported": True, "available": True, "state": 4}
+        )
+
+    async def handle_recording_mode(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        if request.method == "POST":
+            body = await request.json()
+            state.posted_commands.append((request.path, body))
+            if not body.get("mode"):
+                return web.json_response({"status": "error", "message": "No mode specified"})
+            return web.json_response({"status": "ok", "mode": body["mode"]})
+        return web.json_response({"status": "ok", "mode": "DRIVE_MODE"})
+
+    async def handle_generic_command(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        body = await request.json()
+        state.posted_commands.append((request.path, body))
+        if request.path == "/api/vehicle/unlock" and state.step_up_next_unlock:
+            state.step_up_next_unlock = False
+            return web.json_response(
+                {"success": False, "error": "Unlock requires biometric approval"},
+                status=428,
+            )
+        if request.path == "/api/vehicle/lock" and state.fail_next_lock:
+            state.fail_next_lock = False
+            return web.json_response({"success": False, "error": "BLOCKED_DRIVING"})
+        return web.json_response({"success": True})
+
     app.router.add_get("/auth/status", handle_auth_status)
     app.router.add_post("/auth/token", handle_auth_token)
     app.router.add_get("/status", handle_status)
@@ -222,6 +291,32 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
     app.router.add_get("/api/stream/view-status/{mode}", handle_view_status)
     app.router.add_get("/snapshot/{view_id}", handle_snapshot)
     app.router.add_get("/api/notifications/log", handle_notifications_log)
+    app.router.add_get("/api/vehicle/state", handle_vehicle_state)
+    app.router.add_get("/api/surveillance/status", handle_surveillance_status)
+    app.router.add_get("/api/vehicle/charge-cap", handle_charge_cap)
+    app.router.add_post("/api/vehicle/charge-cap", handle_charge_cap)
+    app.router.add_get("/api/vehicle/ac-charge-current-limit", handle_ac_limit)
+    app.router.add_post("/api/vehicle/ac-charge-current-limit", handle_ac_limit)
+    app.router.add_get("/api/recording/mode", handle_recording_mode)
+    app.router.add_post("/api/recording/mode", handle_recording_mode)
+    for cmd_path in (
+        "/api/vehicle/lock",
+        "/api/vehicle/unlock",
+        "/api/vehicle/find-car",
+        "/api/vehicle/flash",
+        "/api/vehicle/power-on",
+        "/api/vehicle/power-off",
+        "/api/vehicle/trunk",
+        "/api/vehicle/window",
+        "/api/vehicle/climate",
+        "/api/vehicle/seat",
+        "/api/vehicle/lights",
+        "/api/vehicle/battery-heat",
+        "/api/vehicle/start-charging",
+        "/api/surveillance/enable",
+        "/api/surveillance/disable",
+    ):
+        app.router.add_post(cmd_path, handle_generic_command)
     return app
 
 
@@ -362,3 +457,72 @@ async def test_notifications_log_query_and_503_status(
         with pytest.raises(OverdriveError) as exc_info:
             await client.async_get_notifications_log()
         assert exc_info.value.status == 503
+
+
+async def test_vehicle_reads_commands_and_error_handling(
+    mock_overdrive: tuple[MockOverdriveServerState, TestServer],
+) -> None:
+    """Verify vehicle/surveillance reads, control payloads, HTTP 428, and success:false."""
+    state, server = mock_overdrive
+    async with aiohttp.ClientSession() as session:
+        client = OverdriveApiClient(session, server.host, server.port, "secret1234")
+
+        vs = await client.async_get_vehicle_state()
+        assert vs["doors"]["overall"] == 1
+        surv = await client.async_get_surveillance_status()
+        assert surv["status"]["totalEventsToday"] == 2
+        cap = await client.async_get_charge_cap()
+        assert cap["percent"] == 80
+        ac_lim = await client.async_get_ac_charge_current_limit()
+        assert ac_lim["state"] == 4
+        rec = await client.async_get_recording_mode()
+        assert rec["mode"] == "DRIVE_MODE"
+
+        await client.async_lock()
+        await client.async_unlock()
+        await client.async_find_car()
+        await client.async_flash_lights()
+        await client.async_vehicle_power(True)
+        await client.async_vehicle_power(False)
+        await client.async_trunk("close")
+        await client.async_window_vent()
+        await client.async_window_command(0, 2)
+        await client.async_window_position(5, 65)
+        await client.async_climate_action("set_temp", zone=1, temp=21.5)
+        await client.async_seat_control("heating", 1, 2)
+        await client.async_light_control("readingLight", True)
+        await client.async_set_battery_heat(True)
+        await client.async_start_charging()
+        await client.async_set_charge_cap(percent=90, enabled=True)
+        await client.async_set_ac_charge_current_limit(5)
+        await client.async_set_surveillance(True)
+        await client.async_set_surveillance(False)
+        await client.async_set_recording_mode("proximity_guard")
+
+        assert ("/api/vehicle/window", {"action": "vent"}) in state.posted_commands
+        assert ("/api/vehicle/window", {"area": 5, "targetPercent": 65}) in state.posted_commands
+        assert (
+            "/api/vehicle/climate",
+            {"action": "set_temp", "zone": 1, "temp": 21.5},
+        ) in state.posted_commands
+        assert (
+            "/api/vehicle/seat",
+            {"action": "heating", "position": 1, "level": 2},
+        ) in state.posted_commands
+        assert (
+            "/api/vehicle/charge-cap",
+            {"percent": 90, "enabled": True},
+        ) in state.posted_commands
+        assert ("/api/recording/mode", {"mode": "PROXIMITY_GUARD"}) in state.posted_commands
+
+        state.step_up_next_unlock = True
+        with pytest.raises(OverdriveCommandError, match="biometric approval") as step_up_err:
+            await client.async_unlock()
+        assert step_up_err.value.status == 428
+
+        state.fail_next_lock = True
+        with pytest.raises(OverdriveCommandError, match="BLOCKED_DRIVING"):
+            await client.async_lock()
+
+        with pytest.raises(OverdriveCommandError, match="No mode specified"):
+            await client.async_set_recording_mode("")

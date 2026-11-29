@@ -105,3 +105,65 @@ STREAM_QUALITIES: tuple[str, ...] = (
     "smooth",
     "max",
 )
+
+RECORDING_MODES: tuple[str, ...] = (
+    "none",
+    "continuous",
+    "drive_mode",
+    "proximity_guard",
+)
+
+RECORDING_MODE_TO_API: dict[str, str] = {
+    "none": "NONE",
+    "continuous": "CONTINUOUS",
+    "drive_mode": "DRIVE_MODE",
+    "proximity_guard": "PROXIMITY_GUARD",
+}
+
+API_TO_RECORDING_MODE: dict[str, str] = {
+    api_mode: key for key, api_mode in RECORDING_MODE_TO_API.items()
+}
+
+AC_CHARGE_CURRENT_LIMIT_TO_KEY: dict[int, str] = {
+    1: "6a",
+    2: "8a",
+    3: "10a",
+    4: "16a",
+    5: "max",
+}
+
+KEY_TO_AC_CHARGE_CURRENT_LIMIT: dict[str, int] = {
+    key: state for state, key in AC_CHARGE_CURRENT_LIMIT_TO_KEY.items()
+}
+
+AC_CHARGE_CURRENT_LIMIT_OPTIONS: tuple[str, ...] = (
+    "6a",
+    "8a",
+    "10a",
+    "16a",
+    "max",
+)
+
+CLIMATE_MIN_TEMP = 15.0
+CLIMATE_MAX_TEMP = 33.0
+CLIMATE_FAN_MODES: tuple[str, ...] = ("1", "2", "3", "4", "5", "6", "7")
+
+GEAR_OPTIONS: tuple[str, ...] = ("p", "r", "n", "d", "m", "s")
+BATTERY_12V_LEVEL_OPTIONS: tuple[str, ...] = ("low", "normal", "high", "unknown")
+BATTERY_HEAT_STATUS_OPTIONS: tuple[str, ...] = ("off", "on", "completed", "unknown")
+NETWORK_TYPE_OPTIONS: tuple[str, ...] = ("wifi", "cellular", "ethernet", "none")
+
+WINDOW_AREA_ALL = 0
+WINDOW_AREA_LF = 1
+WINDOW_AREA_RF = 2
+WINDOW_AREA_LR = 3
+WINDOW_AREA_RR = 4
+WINDOW_AREA_SUNROOF = 5
+WINDOW_AREA_SUNSHADE = 6
+
+WINDOW_CMD_OPEN = 1
+WINDOW_CMD_CLOSE = 2
+WINDOW_CMD_STOP = 3
+
+SEAT_DRIVER = 1
+SEAT_PASSENGER = 2

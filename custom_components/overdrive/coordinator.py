@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
@@ -38,6 +38,10 @@ class OverdriveState:
     available_qualities: tuple[str, ...]
     combined_avm_supported: bool
     active_view_mode: int | None
+    vehicle_state: dict[str, Any] = field(default_factory=dict)
+    surveillance_status: dict[str, Any] = field(default_factory=dict)
+    charge_cap: dict[str, Any] = field(default_factory=dict)
+    ac_charge_limit: dict[str, Any] = field(default_factory=dict)
 
 
 class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
@@ -61,9 +65,24 @@ class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
         self.client = client
         self._combined_checked = False
         self._combined_avm_supported = False
+        self._optional_logged: set[str] = set()
+
+    async def _async_fetch_optional(
+        self,
+        coro: Awaitable[dict[str, Any]],
+        label: str,
+    ) -> dict[str, Any]:
+        """Fetch an optional endpoint, letting auth/connection errors propagate."""
+        try:
+            return await coro
+        except OverdriveError as err:
+            if label not in self._optional_logged:
+                _LOGGER.debug("Optional OverDrive endpoint %s unavailable: %s", label, err)
+                self._optional_logged.add(label)
+            return {}
 
     async def _async_update_data(self) -> OverdriveState:
-        """Fetch latest OverDrive status and streaming configuration."""
+        """Fetch latest OverDrive status, streaming config, and vehicle telemetry."""
         try:
             status = await self.client.async_get_status()
             stream_status = await self.client.async_get_stream_status()
@@ -81,6 +100,23 @@ class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
                     )
                 finally:
                     self._combined_checked = True
+
+            vehicle_state = await self._async_fetch_optional(
+                self.client.async_get_vehicle_state(),
+                "/api/vehicle/state",
+            )
+            surveillance_status = await self._async_fetch_optional(
+                self.client.async_get_surveillance_status(),
+                "/api/surveillance/status",
+            )
+            charge_cap = await self._async_fetch_optional(
+                self.client.async_get_charge_cap(),
+                "/api/vehicle/charge-cap",
+            )
+            ac_charge_limit = await self._async_fetch_optional(
+                self.client.async_get_ac_charge_current_limit(),
+                "/api/vehicle/ac-charge-current-limit",
+            )
         except OverdriveAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except (OverdriveConnectionError, OverdriveError) as err:
@@ -123,6 +159,10 @@ class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
             available_qualities=available_qualities,
             combined_avm_supported=self._combined_avm_supported,
             active_view_mode=active_view_mode,
+            vehicle_state=vehicle_state,
+            surveillance_status=surveillance_status,
+            charge_cap=charge_cap,
+            ac_charge_limit=ac_charge_limit,
         )
 
 

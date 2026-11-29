@@ -17,6 +17,12 @@ TO_REDACT = {
     "jwt",
     "token",
     "deviceSecret",
+    "lat",
+    "lng",
+    "latitude",
+    "longitude",
+    "ip",
+    "ssid",
 }
 
 

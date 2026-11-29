@@ -7,23 +7,44 @@ Home Assistant custom integration for [OverDrive](https://github.com/yash-srivas
 
 ## Features
 
-- **Live Camera Streams** via Home Assistant's native `stream` integration (works in dashboards, Picture Glance / Picture Entity cards, mobile companion app, WebRTC/go2rtc, etc.):
+- **Live Camera Streams** (`camera`) via Home Assistant's native `stream` integration:
   - **Live View** (`camera.<device>_live_view`) — streams whichever view is currently active on OverDrive
   - **Mosaic (360°)** (`camera.<device>_mosaic`) — 2×2 surround-view mosaic of all four AVM cameras
   - **Front**, **Right**, **Rear**, **Left** (`camera.<device>_front`, `_right`, `_rear`, `_left`) — individual surround-view quadrants
   - **OEM Dashcam** (`camera.<device>_oem_dashcam`) — factory forward DVR camera (when supported/enabled in OverDrive)
-  - **All Cameras + DVR** (`camera.<device>_all_with_dvr`) — combined 5-camera view (enabled automatically if your vehicle supports concurrent AVM + DVR)
-- **Stream Controls**:
-  - **Camera View** (`select.<device>_camera_view`) — switch the active OverDrive view mode
-  - **Stream Quality** (`select.<device>_stream_quality`) — switch between `ultra_low`, `low`, `medium`, `high`, `ultra_high`, `smooth`, and `max`
-- **Notifications & Events**:
+  - **All Cameras + DVR** (`camera.<device>_all_with_dvr`) — combined 5-camera view (enabled automatically when concurrent AVM + DVR is supported)
+- **Vehicle Telemetry Sensors** (`sensor`):
+  - **Battery & Range**: HV Battery SOC (`%`), Battery Health SOH (`%` + kWh capacity attributes), 12V Voltage (`V`) & Level, Electric Range (`km`), Total Range (`km`), plus Fuel Range & Fuel Level (auto-enabled on PHEVs)
+  - **Charging**: Charging Status, Charging Power (`kW`), Charging Session Energy (`kWh`), Charging Time Remaining (`min`), Battery Preheat Status
+  - **Driving & Cabin**: Total / EV Odometer (`km`) (plus HEV Odometer on PHEVs), Gear (`P`/`R`/`N`/`D`/`M`/`S`), GPS Speed, Cabin Temperature (`°C`)
+  - **TPMS (FL/FR/RL/RR)**: Tyre Pressure (`kPa`, suggested display unit `bar`, with PSI and pressure/leak/signal alert attributes) and Tyre Temperature (`°C`)
+  - **Surveillance & Diagnostics**: Sentry Events Today, Safe Zone Name, Network Type, Wi-Fi SSID, Network Signal (`%` + RSSI attribute)
+- **Binary Sensors** (`binary_sensor`):
+  - Ignition (ACC), Charging, Plugged In, Battery Full, Charging Fault, Sentry Active, Recording Active, In Safe Zone, Trip Active, Tyre Pressure Alert
+  - Closures: Any Door Open, Front Left/Right, Rear Left/Right, Hood, Trunk, Fuel Cap (auto-enabled on PHEVs)
+- **GPS Location Tracking** (`device_tracker`):
+  - Vehicle GPS coordinates, accuracy, altitude, heading, speed, movement state, and Safe Zone metadata
+- **Remote Vehicle & OverDrive Controls**:
+  - **Door Lock** (`lock`): Lock / unlock doors with per-door lock attributes
+  - **Cabin Climate** (`climate`): Turn AC on/off, `heat_cool` & `auto` modes, driver target temperature (`15–33 °C`), fan levels (`1–7`), cabin temperature readout
+  - **Closures** (`cover`): Power trunk (open/close/stop) and individual positional controls (`0–100%`, open/close/stop) for all four windows, sunroof, and sunshade
+  - **Switches** (`switch`): Sentry Mode, Steering Wheel Heating, Front Defrost, Rear Defrost, Cabin Recirculation, Dual-Zone Sync, Battery Preheat, Charge Limit Active, Reading Light
+  - **Numbers** (`number`): Charge Limit (`50–100%`), Passenger Target Temperature (`15–33 °C`), Driver & Passenger Seat Heating (`0–2`), Driver & Passenger Seat Ventilation (`0–2`)
+  - **Selectors** (`select`): Camera View, Stream Quality (`ultra_low`..`max`), Recording Mode (`none`, `continuous`, `drive_mode`, `proximity_guard`), AC Charge Current Limit (`6a`, `8a`, `10a`, `16a`, `max`)
+  - **Action Buttons** (`button`): Find Car (horn/lights), Flash Lights, Vent Windows, Close All Windows, Start Charging, plus optional Power On / Power Off buttons (disabled by default for safety)
+- **Notifications & Events** (`event` + HA event bus):
   - **Notification Event Entity** (`event.<device>_notification`) — surfaces every OverDrive alert directly on the device page and Logbook
-  - **Home Assistant Event Bus** (`overdrive_notification`) — fires structured events for automations (`category`, `group`, `event_type`, `severity`, `title`, `body`, `data`, etc.) across all OverDrive notification categories (surveillance motion/proximity/impact, charging, doors, tyre pressure/leak, battery protection, proximity lock/unlock, parking sessions, login alerts, storage errors, etc.)
+  - **Home Assistant Event Bus** (`overdrive_notification`) — fires structured events for automations across all 25+ OverDrive categories
 - **Local & Efficient Architecture**:
   - Communicates directly over your local network (`http://<car-ip>:8080` or `https://...`) using OverDrive's JWT session authentication and `/ws` Annex-B H.264 WebSocket stream.
-  - Converts OverDrive's raw Annex-B H.264 stream into a compliant MPEG-TS feed on a local loopback bridge with **zero external PyPI dependencies** and **no video re-encoding**.
-  - Never wakes the vehicle's GPU/camera pipeline during background snapshot polling; closes the upstream `/ws` stream automatically after all Home Assistant viewers disconnect so OverDrive can enter its idle state.
-  - Built on `DataUpdateCoordinator` and a shared `OverdriveEntity` base class for future vehicle telemetry sensors and controls.
+  - Zero external PyPI dependencies (`requirements: []`) and no video re-encoding.
+  - Never wakes the vehicle's GPU/camera pipeline during background snapshot polling; closes `/ws` automatically after viewers disconnect.
+
+---
+
+## Security & Biometric Step-Up Lock (`HTTP 428`)
+
+If you have enabled OverDrive's biometric confirmation lock (**StepUpGate** / Face ID / fingerprint) on sensitive actions, OverDrive rejects remote requests for **Unlock**, **Open Trunk**, **Power On/Off**, and **Remote Climate Start** with HTTP `428`. Home Assistant surfaces the exact OverDrive error message in the UI when an action requires biometric approval.
 
 ---
 
@@ -99,13 +120,3 @@ Supported `event_type` values include `surveillance_motion`, `surveillance_motio
 OverDrive exposes **one** shared H.264 live stream encoder on `/ws`. Switching between camera entities (e.g. Front → Rear) switches the active OverDrive view mode.
 
 > **Dashboard Tip:** For multi-tile dashboards, avoid opening several individual camera live streams simultaneously (as each stream requests a different view mode on the single encoder). Instead, either display **Mosaic (360°)**, or display **Live View** together with the **Camera View** `select` entity.
-
----
-
-## Roadmap
-
-The integration is structured to expand cleanly on the existing `/status` coordinator and OverDrive APIs:
-- Battery SOC, range, and charging state sensors
-- ACC / ignition, gear, recording, and safe-zone binary sensors
-- Doors, windows, lock, and tyre pressure sensors
-- Surveillance / Sentry mode switches and vehicle control actions

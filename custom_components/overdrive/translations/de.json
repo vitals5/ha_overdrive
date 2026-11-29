@@ -104,6 +104,25 @@
           "oem_dashcam": "OEM-Dashcam",
           "all_with_dvr": "Alle Kameras + DVR"
         }
+      },
+      "recording_mode": {
+        "name": "Aufnahmemodus",
+        "state": {
+          "none": "Aus",
+          "continuous": "Daueraufnahme",
+          "drive_mode": "Fahrmodus",
+          "proximity_guard": "Näherungsschutz"
+        }
+      },
+      "ac_charge_current_limit": {
+        "name": "AC-Ladestrombegrenzung",
+        "state": {
+          "6a": "6 A",
+          "8a": "8 A",
+          "10a": "10 A",
+          "16a": "16 A",
+          "max": "Max"
+        }
       }
     },
     "event": {
@@ -141,6 +160,296 @@
             }
           }
         }
+      }
+    },
+    "sensor": {
+      "battery_soc": {
+        "name": "Batterie"
+      },
+      "battery_soh": {
+        "name": "Batteriezustand (SOH)"
+      },
+      "battery_12v_voltage": {
+        "name": "12V-Batteriespannung"
+      },
+      "battery_12v_level": {
+        "name": "12V-Batteriestatus",
+        "state": {
+          "low": "Niedrig",
+          "normal": "Normal",
+          "high": "Hoch",
+          "unknown": "Unbekannt"
+        }
+      },
+      "electric_range": {
+        "name": "Elektrische Reichweite"
+      },
+      "fuel_range": {
+        "name": "Kraftstoffreichweite"
+      },
+      "total_range": {
+        "name": "Gesamtreichweite"
+      },
+      "fuel_level": {
+        "name": "Tankfüllstand"
+      },
+      "charging_status": {
+        "name": "Ladestatus"
+      },
+      "charging_power": {
+        "name": "Ladeleistung"
+      },
+      "charging_session_energy": {
+        "name": "Geladene Energie (Sitzung)"
+      },
+      "charging_time_remaining": {
+        "name": "Verbleibende Ladezeit"
+      },
+      "battery_heat_status": {
+        "name": "Batterievorwärmung Status",
+        "state": {
+          "off": "Aus",
+          "on": "Aktiv",
+          "completed": "Abgeschlossen",
+          "unknown": "Unbekannt"
+        }
+      },
+      "odometer_total": {
+        "name": "Kilometerstand Gesamt"
+      },
+      "odometer_ev": {
+        "name": "Kilometerstand EV"
+      },
+      "odometer_hev": {
+        "name": "Kilometerstand HEV"
+      },
+      "gear": {
+        "name": "Gang",
+        "state": {
+          "p": "P",
+          "r": "R",
+          "n": "N",
+          "d": "D",
+          "m": "M",
+          "s": "S"
+        }
+      },
+      "gps_speed": {
+        "name": "GPS-Geschwindigkeit"
+      },
+      "cabin_temperature": {
+        "name": "Innenraumtemperatur"
+      },
+      "tyre_pressure_fl": {
+        "name": "Reifendruck Vorne Links"
+      },
+      "tyre_pressure_fr": {
+        "name": "Reifendruck Vorne Rechts"
+      },
+      "tyre_pressure_rl": {
+        "name": "Reifendruck Hinten Links"
+      },
+      "tyre_pressure_rr": {
+        "name": "Reifendruck Hinten Rechts"
+      },
+      "tyre_temperature_fl": {
+        "name": "Reifentemperatur Vorne Links"
+      },
+      "tyre_temperature_fr": {
+        "name": "Reifentemperatur Vorne Rechts"
+      },
+      "tyre_temperature_rl": {
+        "name": "Reifentemperatur Hinten Links"
+      },
+      "tyre_temperature_rr": {
+        "name": "Reifentemperatur Hinten Rechts"
+      },
+      "surveillance_events_today": {
+        "name": "Wächter-Ereignisse heute"
+      },
+      "safe_zone_name": {
+        "name": "Safe Zone"
+      },
+      "network_type": {
+        "name": "Netzwerktyp",
+        "state": {
+          "wifi": "WLAN",
+          "cellular": "Mobilfunk",
+          "ethernet": "Ethernet",
+          "none": "Offline"
+        }
+      },
+      "wifi_ssid": {
+        "name": "WLAN-SSID"
+      },
+      "wifi_signal": {
+        "name": "Netzwerksignal"
+      }
+    },
+    "binary_sensor": {
+      "ignition": {
+        "name": "Zündung (ACC)"
+      },
+      "charging": {
+        "name": "Lädt"
+      },
+      "plugged_in": {
+        "name": "Ladekabel angeschlossen"
+      },
+      "charging_full": {
+        "name": "Batterie voll"
+      },
+      "charging_fault": {
+        "name": "Ladefehler"
+      },
+      "sentry_active": {
+        "name": "Wächtermodus aktiv"
+      },
+      "recording_active": {
+        "name": "Aufnahme aktiv"
+      },
+      "in_safe_zone": {
+        "name": "In Safe Zone"
+      },
+      "trip_active": {
+        "name": "Fahrt aktiv"
+      },
+      "any_door_open": {
+        "name": "Mindestens eine Tür offen"
+      },
+      "door_front_left": {
+        "name": "Tür Vorne Links"
+      },
+      "door_front_right": {
+        "name": "Tür Vorne Rechts"
+      },
+      "door_rear_left": {
+        "name": "Tür Hinten Links"
+      },
+      "door_rear_right": {
+        "name": "Tür Hinten Rechts"
+      },
+      "hood": {
+        "name": "Fronthaube"
+      },
+      "trunk_open": {
+        "name": "Kofferraum"
+      },
+      "fuel_cap": {
+        "name": "Tankdeckel"
+      },
+      "tyre_alert": {
+        "name": "Reifendruck-Warnung"
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Standort"
+      }
+    },
+    "lock": {
+      "doors": {
+        "name": "Türen"
+      }
+    },
+    "climate": {
+      "climate": {
+        "name": "Innenraumklima"
+      }
+    },
+    "cover": {
+      "trunk": {
+        "name": "Kofferraum"
+      },
+      "window_front_left": {
+        "name": "Fenster Vorne Links"
+      },
+      "window_front_right": {
+        "name": "Fenster Vorne Rechts"
+      },
+      "window_rear_left": {
+        "name": "Fenster Hinten Links"
+      },
+      "window_rear_right": {
+        "name": "Fenster Hinten Rechts"
+      },
+      "sunroof": {
+        "name": "Schiebedach"
+      },
+      "sunshade": {
+        "name": "Sonnenrollo"
+      }
+    },
+    "switch": {
+      "sentry_mode": {
+        "name": "Wächtermodus"
+      },
+      "steering_wheel_heat": {
+        "name": "Lenkradheizung"
+      },
+      "defrost_front": {
+        "name": "Frontscheiben-Entfrostung"
+      },
+      "defrost_rear": {
+        "name": "Heckscheibenheizung"
+      },
+      "climate_recirculation": {
+        "name": "Umluft"
+      },
+      "climate_sync": {
+        "name": "Zwei-Zonen-Sync"
+      },
+      "battery_preheat": {
+        "name": "Batterievorwärmung"
+      },
+      "charge_limit_enabled": {
+        "name": "Ladelimit aktiv"
+      },
+      "reading_light": {
+        "name": "Leselicht"
+      }
+    },
+    "number": {
+      "charge_limit": {
+        "name": "Ladelimit"
+      },
+      "passenger_target_temperature": {
+        "name": "Beifahrer-Zieltemperatur"
+      },
+      "seat_heat_driver": {
+        "name": "Sitzheizung Fahrer"
+      },
+      "seat_heat_passenger": {
+        "name": "Sitzheizung Beifahrer"
+      },
+      "seat_vent_driver": {
+        "name": "Sitzbelüftung Fahrer"
+      },
+      "seat_vent_passenger": {
+        "name": "Sitzbelüftung Beifahrer"
+      }
+    },
+    "button": {
+      "find_car": {
+        "name": "Fahrzeug suchen"
+      },
+      "flash_lights": {
+        "name": "Lichthupe"
+      },
+      "vent_windows": {
+        "name": "Fenster lüften"
+      },
+      "close_all_windows": {
+        "name": "Alle Fenster schließen"
+      },
+      "start_charging": {
+        "name": "Laden starten"
+      },
+      "power_on": {
+        "name": "Zündung einschalten"
+      },
+      "power_off": {
+        "name": "Zündung ausschalten"
       }
     }
   }

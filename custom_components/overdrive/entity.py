@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Coroutine
+from typing import Any
+
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import OverdriveError
 from .const import DOMAIN
 from .coordinator import OverdriveDataUpdateCoordinator
 
@@ -26,3 +31,12 @@ class OverdriveEntity(CoordinatorEntity[OverdriveDataUpdateCoordinator]):
             sw_version=coordinator.data.app_version,
             configuration_url=coordinator.client.base_url,
         )
+
+    async def _async_execute_command(self, coro: Coroutine[Any, Any, Any]) -> Any:
+        """Run an OverDrive command coroutine, wrapping errors for Home Assistant."""
+        try:
+            result = await coro
+        except OverdriveError as err:
+            raise HomeAssistantError(str(err)) from err
+        await self.coordinator.async_request_refresh()
+        return result

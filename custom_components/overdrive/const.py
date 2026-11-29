@@ -9,15 +9,62 @@ CONF_USE_SSL = "use_ssl"
 CONF_VERIFY_SSL = "verify_ssl"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_STREAM_IDLE_TIMEOUT = "stream_idle_timeout"
+CONF_NOTIFICATION_POLL_INTERVAL = "notification_poll_interval"
 
 DEFAULT_PORT = 8080
 DEFAULT_SCAN_INTERVAL = 30
 DEFAULT_STREAM_IDLE_TIMEOUT = 5
+DEFAULT_NOTIFICATION_POLL_INTERVAL = 10
 
 MIN_SCAN_INTERVAL = 10
 MAX_SCAN_INTERVAL = 300
 MIN_STREAM_IDLE_TIMEOUT = 2
 MAX_STREAM_IDLE_TIMEOUT = 60
+MIN_NOTIFICATION_POLL_INTERVAL = 5
+MAX_NOTIFICATION_POLL_INTERVAL = 300
+
+EVENT_OVERDRIVE_NOTIFICATION = "overdrive_notification"
+NOTIFICATION_EVENT_TYPE_OTHER = "other"
+
+NOTIFICATION_CATEGORY_TO_EVENT_TYPE: dict[str, str] = {
+    "surveillance.motion": "surveillance_motion",
+    "surveillance.motion.notice": "surveillance_motion_notice",
+    "surveillance.motion.alert": "surveillance_motion_alert",
+    "surveillance.motion.critical": "surveillance_motion_critical",
+    "surveillance.proximity": "surveillance_proximity",
+    "surveillance.impact": "surveillance_impact",
+    "vehicle.health.tyre.pressure": "vehicle_health_tyre_pressure",
+    "vehicle.health.tyre.leak": "vehicle_health_tyre_leak",
+    "vehicle.health.battery": "vehicle_health_battery",
+    "vehicle.health.soh.frame_mismatch": "vehicle_health_soh_frame_mismatch",
+    "vehicle.security.remote_access": "vehicle_security_remote_access",
+    "vehicle.security.login.success": "vehicle_security_login_success",
+    "vehicle.security.login.failed": "vehicle_security_login_failed",
+    "vehicle.security.door.opened": "vehicle_security_door_opened",
+    "vehicle.security.door.closed": "vehicle_security_door_closed",
+    "vehicle.charging.started": "vehicle_charging_started",
+    "vehicle.charging.stopped": "vehicle_charging_stopped",
+    "vehicle.charging.full": "vehicle_charging_full",
+    "vehicle.charging.fault": "vehicle_charging_fault",
+    "automation.action": "automation_action",
+    "genai.insight": "genai_insight",
+    "parking.session.started": "parking_session_started",
+    "parking.session.ended": "parking_session_ended",
+    "network.hotspot.limit": "network_hotspot_limit",
+    "storage.write.error": "storage_write_error",
+}
+
+NOTIFICATION_EVENT_TYPES: tuple[str, ...] = (
+    *NOTIFICATION_CATEGORY_TO_EVENT_TYPE.values(),
+    NOTIFICATION_EVENT_TYPE_OTHER,
+)
+
+
+def category_to_event_type(category: str) -> str:
+    """Map an OverDrive dotted notification category to a Home Assistant event type."""
+    return NOTIFICATION_CATEGORY_TO_EVENT_TYPE.get(
+        category, NOTIFICATION_EVENT_TYPE_OTHER
+    )
 
 VIEW_MODE_MOSAIC = 0
 VIEW_MODE_FRONT = 1

@@ -42,11 +42,13 @@
         "title": "BYD OverDrive Optionen",
         "data": {
           "scan_interval": "Status-Abfrageintervall (Sekunden)",
-          "stream_idle_timeout": "Stream-Leerlauf-Timeout (Sekunden)"
+          "stream_idle_timeout": "Stream-Leerlauf-Timeout (Sekunden)",
+          "notification_poll_interval": "Benachrichtigungs-Abfrageintervall (Sekunden)"
         },
         "data_description": {
           "scan_interval": "Wie oft Home Assistant den OverDrive-Status abruft (10-300s)",
-          "stream_idle_timeout": "Wartezeit vor dem Schließen von /ws nach Trennung des letzten Viewers (2-60s)"
+          "stream_idle_timeout": "Wartezeit vor dem Schließen von /ws nach Trennung des letzten Viewers (2-60s)",
+          "notification_poll_interval": "Wie oft Home Assistant /api/notifications/log auf neue Ereignisse prüft (5-300s)"
         }
       }
     }
@@ -101,6 +103,43 @@
           "left": "Links",
           "oem_dashcam": "OEM-Dashcam",
           "all_with_dvr": "Alle Kameras + DVR"
+        }
+      }
+    },
+    "event": {
+      "notification": {
+        "name": "Benachrichtigung",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "surveillance_motion": "Bewegung erkannt",
+              "surveillance_motion_notice": "Überwachung — Hinweis",
+              "surveillance_motion_alert": "Überwachung — Warnung",
+              "surveillance_motion_critical": "Überwachung — Kritisch",
+              "surveillance_proximity": "Annäherungsalarm",
+              "surveillance_impact": "Erschütterung im Parkmodus",
+              "vehicle_health_tyre_pressure": "Reifendruck-Alarm",
+              "vehicle_health_tyre_leak": "Reifenleck erkannt",
+              "vehicle_health_battery": "Batterieschutz",
+              "vehicle_health_soh_frame_mismatch": "Batteriekapazität abweichend",
+              "vehicle_security_remote_access": "Proximity-Ver-/Entriegelung",
+              "vehicle_security_login_success": "Neue Anmeldung",
+              "vehicle_security_login_failed": "Fehlgeschlagene Anmeldung",
+              "vehicle_security_door_opened": "Tür geöffnet",
+              "vehicle_security_door_closed": "Tür geschlossen",
+              "vehicle_charging_started": "Laden gestartet",
+              "vehicle_charging_stopped": "Laden gestoppt",
+              "vehicle_charging_full": "Laden abgeschlossen",
+              "vehicle_charging_fault": "Ladefehler",
+              "automation_action": "Automation ausgelöst",
+              "genai_insight": "KI-Hinweis verfügbar",
+              "parking_session_started": "Parksitzung gestartet",
+              "parking_session_ended": "Parksitzung beendet",
+              "network_hotspot_limit": "Hotspot-Datenlimit erreicht",
+              "storage_write_error": "Speicher-Schreibfehler",
+              "other": "Sonstige Benachrichtigung"
+            }
+          }
         }
       }
     }

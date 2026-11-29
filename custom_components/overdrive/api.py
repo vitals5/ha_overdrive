@@ -6,7 +6,7 @@ import asyncio
 import secrets
 import time
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import aiohttp
 
@@ -19,6 +19,11 @@ _DVR_VIEW_MODES = frozenset({VIEW_MODE_OEM_DASHCAM, VIEW_MODE_ALL_WITH_DVR})
 
 class OverdriveError(Exception):
     """Base exception for OverDrive API errors."""
+
+    def __init__(self, message: str = "", *, status: int | None = None) -> None:
+        """Initialize the error with an optional HTTP status code."""
+        super().__init__(message)
+        self.status = status
 
 
 class OverdriveConnectionError(OverdriveError):
@@ -248,7 +253,8 @@ class OverdriveApiClient:
                     if resp.status >= 400:
                         text = await resp.text()
                         raise OverdriveError(
-                            f"HTTP {resp.status} for {method} {path}: {text[:200]}"
+                            f"HTTP {resp.status} for {method} {path}: {text[:200]}",
+                            status=resp.status,
                         )
                     if expect_json:
                         try:
@@ -377,6 +383,33 @@ class OverdriveApiClient:
         if result is None:
             return None
         return bytes(result)
+
+    async def async_get_notifications_log(
+        self,
+        *,
+        from_ms: int | None = None,
+        page: int = 1,
+        page_size: int = 50,
+        group: str | None = None,
+        severity: str | None = None,
+    ) -> dict[str, Any]:
+        """Fetch paginated notification history from GET /api/notifications/log."""
+        params: dict[str, str | int] = {
+            "page": max(1, int(page)),
+            "pageSize": max(1, min(int(page_size), 200)),
+        }
+        if from_ms is not None:
+            params["from"] = max(0, int(from_ms))
+        if group:
+            params["group"] = group
+        if severity:
+            params["severity"] = severity
+
+        query = urlencode(params)
+        data = await self._async_request("GET", f"/api/notifications/log?{query}")
+        if not isinstance(data, dict):
+            raise OverdriveError("Unexpected /api/notifications/log payload type")
+        return data
 
     async def async_get_ws_connect_params(self) -> tuple[str, dict[str, str]]:
         """Return authenticated WebSocket URL and headers for `/ws`."""

@@ -7,6 +7,8 @@ import json
 import py_compile
 from pathlib import Path
 
+from custom_components.overdrive.const import NOTIFICATION_EVENT_TYPES
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 INTEGRATION_DIR = ROOT_DIR / "custom_components" / "overdrive"
 
@@ -50,10 +52,22 @@ def test_strings_and_translations_have_identical_keys() -> None:
     assert string_keys == en_keys
     assert string_keys == de_keys
 
+    for lang_name, payload in (("strings", strings), ("en", en), ("de", de)):
+        states = (
+            payload["entity"]["event"]["notification"]["state_attributes"]["event_type"]["state"]
+        )
+        assert set(states.keys()) == set(NOTIFICATION_EVENT_TYPES), lang_name
+
 
 def test_core_modules_have_no_homeassistant_imports() -> None:
     """Ensure pure protocol modules do not depend on Home Assistant."""
-    for module_name in ("const.py", "api.py", "mpegts.py", "stream_bridge.py"):
+    for module_name in (
+        "const.py",
+        "api.py",
+        "mpegts.py",
+        "notifications.py",
+        "stream_bridge.py",
+    ):
         tree = ast.parse((INTEGRATION_DIR / module_name).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

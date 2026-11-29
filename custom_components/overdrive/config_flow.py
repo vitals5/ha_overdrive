@@ -30,16 +30,20 @@ from .api import (
 )
 from .const import (
     CONF_ACCESS_CODE,
+    CONF_NOTIFICATION_POLL_INTERVAL,
     CONF_SCAN_INTERVAL,
     CONF_STREAM_IDLE_TIMEOUT,
     CONF_USE_SSL,
     CONF_VERIFY_SSL,
+    DEFAULT_NOTIFICATION_POLL_INTERVAL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_STREAM_IDLE_TIMEOUT,
     DOMAIN,
+    MAX_NOTIFICATION_POLL_INTERVAL,
     MAX_SCAN_INTERVAL,
     MAX_STREAM_IDLE_TIMEOUT,
+    MIN_NOTIFICATION_POLL_INTERVAL,
     MIN_SCAN_INTERVAL,
     MIN_STREAM_IDLE_TIMEOUT,
 )
@@ -229,6 +233,11 @@ class OverdriveOptionsFlow(OptionsFlow):
                 CONF_STREAM_IDLE_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT
             )
         )
+        current_notif_poll = int(
+            self.config_entry.options.get(
+                CONF_NOTIFICATION_POLL_INTERVAL, DEFAULT_NOTIFICATION_POLL_INTERVAL
+            )
+        )
 
         schema = vol.Schema(
             {
@@ -239,6 +248,15 @@ class OverdriveOptionsFlow(OptionsFlow):
                 vol.Required(CONF_STREAM_IDLE_TIMEOUT, default=current_idle): vol.All(
                     vol.Coerce(int),
                     vol.Range(min=MIN_STREAM_IDLE_TIMEOUT, max=MAX_STREAM_IDLE_TIMEOUT),
+                ),
+                vol.Required(
+                    CONF_NOTIFICATION_POLL_INTERVAL, default=current_notif_poll
+                ): vol.All(
+                    vol.Coerce(int),
+                    vol.Range(
+                        min=MIN_NOTIFICATION_POLL_INTERVAL,
+                        max=MAX_NOTIFICATION_POLL_INTERVAL,
+                    ),
                 ),
             }
         )

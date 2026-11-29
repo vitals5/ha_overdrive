@@ -14,6 +14,7 @@ from custom_components.overdrive.api import (
     OverdriveApiClient,
     OverdriveAuthError,
     OverdriveConnectionError,
+    OverdriveError,
     OverdriveRateLimitError,
     OverdriveStreamError,
 )
@@ -34,6 +35,8 @@ class MockOverdriveServerState:
     snapshot_available: bool = True
     current_quality: str = "MEDIUM"
     active_view_mode: int = 0
+    notifications_unavailable: bool = False
+    notification_queries: list[dict[str, str]] = field(default_factory=list)
 
 
 def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
@@ -179,6 +182,35 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
             return web.Response(status=404, text="No frame available")
         return web.Response(body=b"\xff\xd8\xff\xe0MOCKJPEG", content_type="image/jpeg")
 
+    async def handle_notifications_log(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        state.notification_queries.append(dict(request.query))
+        if state.notifications_unavailable:
+            return web.Response(status=503, text="Notifications not initialized")
+        return web.json_response(
+            {
+                "success": True,
+                "notifications": [
+                    {
+                        "id": 12,
+                        "ts": 1_732_886_000_123,
+                        "category": "surveillance.motion.alert",
+                        "severity": "warn",
+                        "title": "Person detected",
+                        "body": "Motion near front camera",
+                        "tag": "sentry-12",
+                        "url": "/events.html?filter=sentry",
+                        "data": {"camera": "front"},
+                    }
+                ],
+                "total": 1,
+                "page": int(request.query.get("page", "1")),
+                "pageSize": int(request.query.get("pageSize", "20")),
+                "totalPages": 1,
+            }
+        )
+
     app.router.add_get("/auth/status", handle_auth_status)
     app.router.add_post("/auth/token", handle_auth_token)
     app.router.add_get("/status", handle_status)
@@ -189,6 +221,7 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
     app.router.add_post("/api/stream/view/{mode}", handle_view)
     app.router.add_get("/api/stream/view-status/{mode}", handle_view_status)
     app.router.add_get("/snapshot/{view_id}", handle_snapshot)
+    app.router.add_get("/api/notifications/log", handle_notifications_log)
     return app
 
 
@@ -298,3 +331,34 @@ async def test_snapshot_200_and_404(
 
         state.snapshot_available = False
         assert await client.async_get_snapshot(0) is None
+
+
+async def test_notifications_log_query_and_503_status(
+    mock_overdrive: tuple[MockOverdriveServerState, TestServer],
+) -> None:
+    """Query /api/notifications/log with filters and preserve HTTP status on errors."""
+    state, server = mock_overdrive
+    async with aiohttp.ClientSession() as session:
+        client = OverdriveApiClient(session, server.host, server.port, "secret1234")
+
+        res = await client.async_get_notifications_log(
+            from_ms=1_732_885_000_000,
+            page=2,
+            page_size=25,
+            group="surveillance",
+            severity="warn",
+        )
+        assert res["success"] is True
+        assert len(res["notifications"]) == 1
+        assert state.notification_queries[-1] == {
+            "page": "2",
+            "pageSize": "25",
+            "from": "1732885000000",
+            "group": "surveillance",
+            "severity": "warn",
+        }
+
+        state.notifications_unavailable = True
+        with pytest.raises(OverdriveError) as exc_info:
+            await client.async_get_notifications_log()
+        assert exc_info.value.status == 503

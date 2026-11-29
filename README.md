@@ -16,6 +16,9 @@ Home Assistant custom integration for [OverDrive](https://github.com/yash-srivas
 - **Stream Controls**:
   - **Camera View** (`select.<device>_camera_view`) — switch the active OverDrive view mode
   - **Stream Quality** (`select.<device>_stream_quality`) — switch between `ultra_low`, `low`, `medium`, `high`, `ultra_high`, `smooth`, and `max`
+- **Notifications & Events**:
+  - **Notification Event Entity** (`event.<device>_notification`) — surfaces every OverDrive alert directly on the device page and Logbook
+  - **Home Assistant Event Bus** (`overdrive_notification`) — fires structured events for automations (`category`, `group`, `event_type`, `severity`, `title`, `body`, `data`, etc.) across all OverDrive notification categories (surveillance motion/proximity/impact, charging, doors, tyre pressure/leak, battery protection, proximity lock/unlock, parking sessions, login alerts, storage errors, etc.)
 - **Local & Efficient Architecture**:
   - Communicates directly over your local network (`http://<car-ip>:8080` or `https://...`) using OverDrive's JWT session authentication and `/ws` Annex-B H.264 WebSocket stream.
   - Converts OverDrive's raw Annex-B H.264 stream into a compliant MPEG-TS feed on a local loopback bridge with **zero external PyPI dependencies** and **no video re-encoding**.
@@ -64,6 +67,30 @@ Home Assistant custom integration for [OverDrive](https://github.com/yash-srivas
 Click **Configure** on the integration entry to adjust:
 - **Status polling interval** (`10–300` seconds, default `30`)
 - **Stream idle timeout** (`2–60` seconds, default `5`) — grace period before closing the upstream `/ws` connection when the last viewer stops watching
+- **Notification polling interval** (`5–300` seconds, default `10`) — how often Home Assistant polls `/api/notifications/log` for new events
+
+---
+
+## Automations with OverDrive Notifications
+
+Every new OverDrive notification updates `event.<device>_notification` and fires an `overdrive_notification` event on the Home Assistant event bus:
+
+```yaml
+automation:
+  - alias: "BYD Sentry Alert to Phone"
+    trigger:
+      - platform: event
+        event_type: overdrive_notification
+        event_data:
+          severity: critical
+    action:
+      - service: notify.mobile_app_phone
+        data:
+          title: "{{ trigger.event.data.title }}"
+          message: "{{ trigger.event.data.body }}"
+```
+
+Supported `event_type` values include `surveillance_motion`, `surveillance_motion_notice`, `surveillance_motion_alert`, `surveillance_motion_critical`, `surveillance_proximity`, `surveillance_impact`, `vehicle_health_tyre_pressure`, `vehicle_health_tyre_leak`, `vehicle_health_battery`, `vehicle_health_soh_frame_mismatch`, `vehicle_security_remote_access`, `vehicle_security_login_success`, `vehicle_security_login_failed`, `vehicle_security_door_opened`, `vehicle_security_door_closed`, `vehicle_charging_started`, `vehicle_charging_stopped`, `vehicle_charging_full`, `vehicle_charging_fault`, `automation_action`, `genai_insight`, `parking_session_started`, `parking_session_ended`, `network_hotspot_limit`, `storage_write_error`, and `other`.
 
 ---
 

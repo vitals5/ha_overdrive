@@ -42,11 +42,13 @@
         "title": "BYD OverDrive Options",
         "data": {
           "scan_interval": "Status polling interval (seconds)",
-          "stream_idle_timeout": "Stream idle timeout (seconds)"
+          "stream_idle_timeout": "Stream idle timeout (seconds)",
+          "notification_poll_interval": "Notification polling interval (seconds)"
         },
         "data_description": {
           "scan_interval": "How often Home Assistant polls OverDrive status (10-300s)",
-          "stream_idle_timeout": "Grace period before closing /ws after the last viewer disconnects (2-60s)"
+          "stream_idle_timeout": "Grace period before closing /ws after the last viewer disconnects (2-60s)",
+          "notification_poll_interval": "How often Home Assistant polls /api/notifications/log for new events (5-300s)"
         }
       }
     }
@@ -101,6 +103,43 @@
           "left": "Left",
           "oem_dashcam": "OEM Dashcam",
           "all_with_dvr": "All Cameras + DVR"
+        }
+      }
+    },
+    "event": {
+      "notification": {
+        "name": "Notification",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "surveillance_motion": "Motion detected",
+              "surveillance_motion_notice": "Surveillance notice",
+              "surveillance_motion_alert": "Surveillance alert",
+              "surveillance_motion_critical": "Surveillance critical",
+              "surveillance_proximity": "Proximity alert",
+              "surveillance_impact": "Parked impact",
+              "vehicle_health_tyre_pressure": "Tyre pressure alarm",
+              "vehicle_health_tyre_leak": "Tyre leak detected",
+              "vehicle_health_battery": "Battery protection",
+              "vehicle_health_soh_frame_mismatch": "Battery capacity mismatch",
+              "vehicle_security_remote_access": "Proximity lock/unlock",
+              "vehicle_security_login_success": "New sign-in",
+              "vehicle_security_login_failed": "Failed sign-in",
+              "vehicle_security_door_opened": "Door opened",
+              "vehicle_security_door_closed": "Door closed",
+              "vehicle_charging_started": "Charging started",
+              "vehicle_charging_stopped": "Charging stopped",
+              "vehicle_charging_full": "Charging complete",
+              "vehicle_charging_fault": "Charging fault",
+              "automation_action": "Automation fired",
+              "genai_insight": "AI insight ready",
+              "parking_session_started": "Parking session started",
+              "parking_session_ended": "Parking session ended",
+              "network_hotspot_limit": "Hotspot data limit reached",
+              "storage_write_error": "Storage write error",
+              "other": "Other notification"
+            }
+          }
         }
       }
     }

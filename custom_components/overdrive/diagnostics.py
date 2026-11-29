@@ -31,7 +31,13 @@ async def async_get_config_entry_diagnostics(
         if entry.runtime_data.coordinator.data is not None
         else None
     )
+    last_notification = (
+        asdict(entry.runtime_data.notification_coordinator.last_notification)
+        if entry.runtime_data.notification_coordinator.last_notification is not None
+        else None
+    )
     return {
         "entry": async_redact_data(entry.as_dict(), TO_REDACT),
         "coordinator_data": async_redact_data(coordinator_data, TO_REDACT),
+        "last_notification": async_redact_data(last_notification, TO_REDACT),
     }

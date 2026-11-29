@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import (
@@ -18,7 +20,8 @@ from .api import (
     OverdriveConnectionError,
     OverdriveError,
 )
-from .const import DOMAIN, STREAM_QUALITIES
+from .const import DOMAIN, EVENT_OVERDRIVE_NOTIFICATION, STREAM_QUALITIES
+from .notifications import NotificationTracker, OverdriveNotification
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,3 +124,98 @@ class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
             combined_avm_supported=self._combined_avm_supported,
             active_view_mode=active_view_mode,
         )
+
+
+class OverdriveNotificationCoordinator(
+    DataUpdateCoordinator[list[OverdriveNotification]]
+):
+    """Coordinator polling OverDrive /api/notifications/log and dispatching HA events."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        client: OverdriveApiClient,
+        device_id: str,
+        entry_id: str,
+        poll_interval: int,
+        config_entry: ConfigEntry | None = None,
+    ) -> None:
+        """Initialize the OverDrive notification coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=config_entry,
+            name=f"{DOMAIN}_{client.host}_notifications",
+            update_interval=timedelta(seconds=poll_interval),
+        )
+        self.client = client
+        self.device_id = device_id
+        self.entry_id = entry_id
+        self._tracker = NotificationTracker()
+        self._callbacks: list[Callable[[OverdriveNotification], None]] = []
+        self._unsupported_logged = False
+        self.last_notification: OverdriveNotification | None = None
+
+    @callback
+    def async_add_notification_callback(
+        self,
+        cb: Callable[[OverdriveNotification], None],
+    ) -> Callable[[], None]:
+        """Register a listener invoked for each newly arrived notification."""
+        self._callbacks.append(cb)
+
+        def _remove() -> None:
+            if cb in self._callbacks:
+                self._callbacks.remove(cb)
+
+        return _remove
+
+    async def _async_update_data(self) -> list[OverdriveNotification]:
+        """Fetch incremental notifications and emit Home Assistant events."""
+        try:
+            payload = await self.client.async_get_notifications_log(
+                from_ms=self._tracker.next_from_ms(),
+                page=1,
+                page_size=50,
+            )
+        except OverdriveAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except OverdriveError as err:
+            if err.status in (404, 503):
+                if not self._unsupported_logged:
+                    _LOGGER.debug(
+                        "OverDrive notifications endpoint unavailable (HTTP %s); skipping",
+                        err.status,
+                    )
+                    self._unsupported_logged = True
+                return []
+            raise UpdateFailed(str(err)) from err
+
+        raw_rows = payload.get("notifications")
+        if not isinstance(raw_rows, list):
+            return []
+
+        new_events = self._tracker.process_rows(raw_rows)
+        if not new_events:
+            return []
+
+        device_registry = dr.async_get(self.hass)
+        device_entry = device_registry.async_get_device(
+            identifiers={(DOMAIN, self.device_id)}
+        )
+        ha_device_id = device_entry.id if device_entry is not None else None
+
+        for notification in new_events:
+            self.last_notification = notification
+            self.hass.bus.async_fire(
+                EVENT_OVERDRIVE_NOTIFICATION,
+                notification.to_event_data(
+                    device_id=self.device_id,
+                    entry_id=self.entry_id,
+                    ha_device_id=ha_device_id,
+                ),
+            )
+            for cb in list(self._callbacks):
+                cb(notification)
+
+        return new_events

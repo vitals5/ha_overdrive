@@ -12,18 +12,23 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import OverdriveApiClient
 from .const import (
     CONF_ACCESS_CODE,
+    CONF_NOTIFICATION_POLL_INTERVAL,
     CONF_SCAN_INTERVAL,
     CONF_STREAM_IDLE_TIMEOUT,
     CONF_USE_SSL,
     CONF_VERIFY_SSL,
+    DEFAULT_NOTIFICATION_POLL_INTERVAL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_STREAM_IDLE_TIMEOUT,
 )
-from .coordinator import OverdriveDataUpdateCoordinator
+from .coordinator import (
+    OverdriveDataUpdateCoordinator,
+    OverdriveNotificationCoordinator,
+)
 from .stream_bridge import OverdriveStreamBridge
 
-PLATFORMS: list[Platform] = [Platform.CAMERA, Platform.SELECT]
+PLATFORMS: list[Platform] = [Platform.CAMERA, Platform.EVENT, Platform.SELECT]
 
 
 @dataclass(slots=True)
@@ -32,6 +37,7 @@ class OverdriveRuntimeData:
 
     client: OverdriveApiClient
     coordinator: OverdriveDataUpdateCoordinator
+    notification_coordinator: OverdriveNotificationCoordinator
     stream_bridge: OverdriveStreamBridge
 
 
@@ -49,6 +55,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: OverdriveConfigEntry) ->
     scan_interval = int(entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
     idle_timeout = float(
         entry.options.get(CONF_STREAM_IDLE_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT)
+    )
+    notification_poll_interval = int(
+        entry.options.get(
+            CONF_NOTIFICATION_POLL_INTERVAL, DEFAULT_NOTIFICATION_POLL_INTERVAL
+        )
     )
 
     session = async_get_clientsession(hass, verify_ssl=verify_ssl)
@@ -69,6 +80,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: OverdriveConfigEntry) ->
     )
     await coordinator.async_config_entry_first_refresh()
 
+    notification_coordinator = OverdriveNotificationCoordinator(
+        hass=hass,
+        client=client,
+        device_id=coordinator.data.device_id,
+        entry_id=entry.entry_id,
+        poll_interval=notification_poll_interval,
+        config_entry=entry,
+    )
+    await notification_coordinator.async_refresh()
+
     stream_bridge = OverdriveStreamBridge(
         client=client,
         session=session,
@@ -82,8 +103,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: OverdriveConfigEntry) ->
         entry.runtime_data = OverdriveRuntimeData(
             client=client,
             coordinator=coordinator,
+            notification_coordinator=notification_coordinator,
             stream_bridge=stream_bridge,
         )
+        # Keep the notification coordinator's periodic polling active even if
+        # the EventEntity is disabled in the entity registry.
+        entry.async_on_unload(notification_coordinator.async_add_listener(lambda: None))
         entry.async_on_unload(entry.add_update_listener(async_reload_entry))
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:

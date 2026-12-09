@@ -46,6 +46,7 @@ class MockOverdriveServerState:
     drop_next_post: bool = False
     post_drop_attempts: int = 0
     connection_headers: list[str] = field(default_factory=list)
+    v2l_conflict: bool = False
 
 
 def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
@@ -276,6 +277,37 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
             return web.json_response({"status": "ok", "mode": body["mode"]})
         return web.json_response({"status": "ok", "mode": "DRIVE_MODE"})
 
+    async def handle_v2l(request: web.Request) -> web.Response:
+        if not _is_authed(request):
+            return web.json_response({"error": "Unauthorized"}, status=401)
+        if request.method == "POST":
+            body = await request.json()
+            state.posted_commands.append((request.path, body))
+            if state.v2l_conflict:
+                state.v2l_conflict = False
+                return web.json_response(
+                    {
+                        "success": False,
+                        "outcome": "adapter_not_connected",
+                        "error": "Plug in the V2L adapter to start.",
+                    },
+                    status=409,
+                )
+            new_state = "starting" if body.get("action") == "start" else "stopping"
+            return web.json_response(
+                {"success": True, "v2l": {"supported": True, "state": new_state}}
+            )
+        return web.json_response(
+            {
+                "success": True,
+                "supported": True,
+                "state": "off",
+                "adapterConnected": True,
+                "gunState": 5,
+                "remainingMinutes": None,
+            }
+        )
+
     async def handle_generic_command(request: web.Request) -> web.Response:
         if not _is_authed(request):
             return web.json_response({"error": "Unauthorized"}, status=401)
@@ -315,6 +347,8 @@ def _create_mock_app(state: MockOverdriveServerState) -> web.Application:
     app.router.add_post("/api/vehicle/charge-cap", handle_charge_cap)
     app.router.add_get("/api/vehicle/ac-charge-current-limit", handle_ac_limit)
     app.router.add_post("/api/vehicle/ac-charge-current-limit", handle_ac_limit)
+    app.router.add_get("/api/vehicle/v2l", handle_v2l)
+    app.router.add_post("/api/vehicle/v2l", handle_v2l)
     app.router.add_get("/api/recording/mode", handle_recording_mode)
     app.router.add_post("/api/recording/mode", handle_recording_mode)
     for cmd_path in (
@@ -508,6 +542,9 @@ async def test_vehicle_reads_commands_and_error_handling(
         await client.async_window_position(5, 65)
         await client.async_climate_action("set_temp", zone=1, temp=21.5)
         await client.async_seat_control("heating", 1, 2)
+        await client.async_seat_control("ventilation", 1, 3)
+        await client.async_seat_memory("position", 1)
+        await client.async_seat_memory("save", 2)
         await client.async_light_control("readingLight", True)
         await client.async_set_battery_heat(True)
         await client.async_start_charging()
@@ -516,6 +553,12 @@ async def test_vehicle_reads_commands_and_error_handling(
         await client.async_set_surveillance(True)
         await client.async_set_surveillance(False)
         await client.async_set_recording_mode("proximity_guard")
+
+        v2l = await client.async_get_v2l_status()
+        assert v2l["supported"] is True
+        assert v2l["adapterConnected"] is True
+        await client.async_set_v2l(True)
+        await client.async_set_v2l(False)
 
         assert ("/api/vehicle/window", {"action": "vent"}) in state.posted_commands
         assert ("/api/vehicle/window", {"area": 5, "targetPercent": 65}) in state.posted_commands
@@ -528,10 +571,23 @@ async def test_vehicle_reads_commands_and_error_handling(
             {"action": "heating", "position": 1, "level": 2},
         ) in state.posted_commands
         assert (
+            "/api/vehicle/seat",
+            {"action": "ventilation", "position": 1, "level": 3},
+        ) in state.posted_commands
+        assert ("/api/vehicle/seat", {"action": "position", "position": 1}) in state.posted_commands
+        assert ("/api/vehicle/seat", {"action": "save", "position": 2}) in state.posted_commands
+        assert ("/api/vehicle/v2l", {"action": "start"}) in state.posted_commands
+        assert ("/api/vehicle/v2l", {"action": "stop"}) in state.posted_commands
+        assert (
             "/api/vehicle/charge-cap",
             {"percent": 90, "enabled": True},
         ) in state.posted_commands
         assert ("/api/recording/mode", {"mode": "PROXIMITY_GUARD"}) in state.posted_commands
+
+        state.v2l_conflict = True
+        with pytest.raises(OverdriveCommandError, match="V2L adapter") as v2l_err:
+            await client.async_set_v2l(True)
+        assert v2l_err.value.status == 409
 
         state.step_up_next_unlock = True
         with pytest.raises(OverdriveCommandError, match="biometric approval") as step_up_err:

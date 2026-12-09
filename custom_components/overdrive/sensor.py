@@ -34,6 +34,7 @@ from .const import (
     BATTERY_HEAT_STATUS_OPTIONS,
     GEAR_OPTIONS,
     NETWORK_TYPE_OPTIONS,
+    V2L_STATE_OPTIONS,
 )
 from .coordinator import OverdriveDataUpdateCoordinator, OverdriveState
 from .entity import OverdriveEntity
@@ -41,8 +42,10 @@ from .telemetry import (
     extract_charging_power_kw,
     extract_gps_fix,
     extract_tyre_corner,
+    extract_v2l_state,
     get_dict,
     is_phev,
+    is_v2l_supported,
     safe_bool,
     safe_enum,
     safe_float,
@@ -456,6 +459,26 @@ SENSOR_DESCRIPTIONS: tuple[OverdriveSensorEntityDescription, ...] = (
             max_val=100,
         ),
         attrs_fn=_extract_wifi_signal_attrs,
+    ),
+    OverdriveSensorEntityDescription(
+        key="v2l_status",
+        translation_key="v2l_status",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(V2L_STATE_OPTIONS),
+        icon="mdi:power-plug-battery",
+        value_fn=lambda s: extract_v2l_state(s.v2l),
+        enabled_fn=lambda s: is_v2l_supported(s.v2l),
+    ),
+    OverdriveSensorEntityDescription(
+        key="v2l_time_remaining",
+        translation_key="v2l_time_remaining",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        suggested_display_precision=0,
+        icon="mdi:timer-sand",
+        value_fn=lambda s: safe_int(s.v2l.get("remainingMinutes"), min_val=0),
+        enabled_fn=lambda s: is_v2l_supported(s.v2l),
     ),
 )
 

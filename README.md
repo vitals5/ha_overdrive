@@ -64,8 +64,8 @@
 - **Local-First Architecture (`iot_class: local_polling`)**: Communicates directly with OverDrive on your BYD head unit (default port `8080`) using JWT session authentication with automatic token refresh.
 - **Zero External PyPI Dependencies (`requirements: []`)**: Ships a pure-Python ISO/IEC 13818-1 MPEG-TS muxer over an isolated local loopback HTTP bridge — no transcoding and no extra packages required.
 - **Battery- & GPU-Friendly Streaming**: Background snapshot refreshes never wake the camera encoder pipeline, and the upstream `/ws` H.264 stream automatically closes after a configurable idle timeout once the last Home Assistant viewer disconnects.
-- **Complete Vehicle Telemetry & Controls**: Exposes **96 entities across 12 Home Assistant platforms** (`camera`, `sensor`, `binary_sensor`, `device_tracker`, `lock`, `climate`, `cover`, `switch`, `number`, `select`, `button`, and `event`).
-- **BEV & PHEV Aware**: Hybrid-only entities (fuel range, fuel level, fuel cap, HEV odometer) are enabled automatically on PHEVs and kept disabled by default on pure BEVs. Trim-dependent controls (charge cap, AC current limit, seat ventilation) adapt automatically based on vehicle capability flags.
+- **Complete Vehicle Telemetry & Controls**: Exposes **105 entities across 12 Home Assistant platforms** (`camera`, `sensor`, `binary_sensor`, `device_tracker`, `lock`, `climate`, `cover`, `switch`, `number`, `select`, `button`, and `event`).
+- **BEV, PHEV & Trim Equipment Aware**: Hybrid-only entities (fuel range, fuel level, fuel cap, HEV odometer) are enabled automatically on PHEVs. Trim-dependent controls (V2L, charge cap, AC current limit, per-seat heating/ventilation, max seat cooling level `3`, heated steering wheel, seat memory) adapt automatically based on vehicle capability flags.
 - **Full Localization**: Complete English (`en`) and German (`de`) translations for config flow, options, entity names, enum sensor states, selects, and notification event types.
 
 ---
@@ -190,6 +190,8 @@ All entities are grouped under a single device: **`BYD OverDrive (<device_id>)`*
 | | `Network Type` | `wifi` / `cellular` / `ethernet` / `none` | Diagnostic enum |
 | | `Wi-Fi SSID` | string | Connected Wi-Fi SSID (Diagnostic) |
 | | `Network Signal` | `%` | Diagnostic; attr: `rssi_dbm` |
+| **V2L Power Export** | `V2L Status` | `off` / `starting` / `running` / `stopping` / `unknown` | Auto-enabled when V2L is supported |
+| | `V2L Time Remaining` | `min` | Remaining car V2L discharge timer (auto-enabled when supported) |
 
 ### Binary Sensors (`binary_sensor`)
 
@@ -211,6 +213,8 @@ All entities are grouped under a single device: **`BYD OverDrive (<device_id>)`*
 | `Trunk` | `opening` | Rear trunk open state |
 | `Fuel Cap` | `opening` | Fuel filler door open state (auto-enabled on PHEVs) |
 | `Tyre Pressure Alert` | `problem` | True if any wheel reports over/underpressure, leak, or TPMS signal error |
+| `Remote Start` | `running` | True while vehicle was started via remote preconditioning (`status.remoteStart`) |
+| `V2L Adapter Connected` | `plug` | True when V2L discharge adapter is plugged in (auto-enabled when V2L is supported) |
 
 ### Device Tracker (`device_tracker`)
 
@@ -252,6 +256,7 @@ All entities are grouped under a single device: **`BYD OverDrive (<device_id>)`*
 | `Battery Preheat` | — | Toggle HV battery preheating |
 | `Charge Limit Active` | `config` | Toggle target charge percentage cap (auto-enabled if supported) |
 | `Reading Light` | — | Toggle interior reading light |
+| `V2L Power Export` | — | Start / stop V2L external power discharge (auto-enabled when supported; StepUpGate & parked-only) |
 
 ### Numbers (`number`)
 
@@ -259,10 +264,10 @@ All entities are grouped under a single device: **`BYD OverDrive (<device_id>)`*
 | --- | --- | --- | --- |
 | `Charge Limit` | `50–100%` (step `1`) | `config` | Target SOC charge cap |
 | `Passenger Target Temperature` | `15–33 °C` (step `1`) | — | Independent passenger climate setpoint |
-| `Driver Seat Heating` | `0–2` (step `1`) | — | Driver seat heater level (`0` off .. `2` high) |
-| `Passenger Seat Heating` | `0–2` (step `1`) | — | Passenger seat heater level |
-| `Driver Seat Ventilation` | `0–2` (step `1`) | — | Driver seat cooling level (when supported) |
-| `Passenger Seat Ventilation` | `0–2` (step `1`) | — | Passenger seat cooling level (when supported) |
+| `Driver Seat Heating` | `0–2` (step `1`) | — | Driver seat heater level (`0` off .. `2` high, disabled if unsupported) |
+| `Passenger Seat Heating` | `0–2` (step `1`) | — | Passenger seat heater level (disabled if unsupported) |
+| `Driver Seat Ventilation` | `0–2` or `0–3` (step `1`) | — | Driver seat cooling level (max `3` on trims reporting `coolTopLevel = 3`, auto-enabled when supported) |
+| `Passenger Seat Ventilation` | `0–2` or `0–3` (step `1`) | — | Passenger seat cooling level (max `3` on trims reporting `coolTopLevel = 3`, auto-enabled when supported) |
 
 ### Selects (`select`)
 
@@ -284,13 +289,15 @@ All entities are grouped under a single device: **`BYD OverDrive (<device_id>)`*
 | `Start Charging` | Enabled | Start HV battery charging immediately |
 | `Power On` | Disabled by default | Remote vehicle ignition power-on (StepUpGate gated) |
 | `Power Off` | Disabled by default | Remote vehicle power-off (StepUpGate gated) |
+| `Seat Memory 1` / `Seat Memory 2` | Enabled (if supported) | Recall driver seat memory slot `1` or `2` |
+| `Save Seat Memory 1` / `Save Seat Memory 2` | Disabled by default | Save current driver seat position into memory slot `1` or `2` |
 
 ### Notifications & Events (`event` & Event Bus)
 
 Every new entry logged in OverDrive (`/api/notifications/log`) updates the **`Notification` (`event.<device>_notification`)** entity and fires an **`overdrive_notification`** event on the Home Assistant event bus.
 
 <details>
-<summary><strong>Event Bus Payload Schema &amp; All 26 Supported Event Types</strong></summary>
+<summary><strong>Event Bus Payload Schema &amp; All 28 Supported Event Types</strong></summary>
 
 #### Event Data Fields (`overdrive_notification`)
 
@@ -315,7 +322,7 @@ Every new entry logged in OverDrive (`/api/notifications/log`) updates the **`No
 - **Vehicle Health:** `vehicle_health_tyre_pressure`, `vehicle_health_tyre_leak`, `vehicle_health_battery`, `vehicle_health_soh_frame_mismatch`
 - **Security:** `vehicle_security_remote_access`, `vehicle_security_login_success`, `vehicle_security_login_failed`, `vehicle_security_door_opened`, `vehicle_security_door_closed`
 - **Charging:** `vehicle_charging_started`, `vehicle_charging_stopped`, `vehicle_charging_full`, `vehicle_charging_fault`
-- **System & Trips:** `automation_action`, `genai_insight`, `parking_session_started`, `parking_session_ended`, `network_hotspot_limit`, `storage_write_error`, `other`
+- **System & Trips:** `automation_action`, `genai_insight`, `parking_session_started`, `parking_session_ended`, `driving_alerts`, `driving_alerts_critical`, `network_hotspot_limit`, `storage_write_error`, `other`
 
 </details>
 
@@ -376,7 +383,7 @@ cards:
 
 ## Security, Biometric Lock (`StepUpGate`) & Privacy
 
-- **OverDrive Step-Up Confirmation (`HTTP 428`):** If OverDrive's biometric Face ID / fingerprint gate (**StepUpGate**) is enabled on the head unit, remote commands for **Unlock**, **Open Trunk**, **Power On/Off**, and **Remote Climate Start** return `HTTP 428`. The integration catches this cleanly and displays the exact OverDrive prompt/error in the Home Assistant UI.
+- **OverDrive Step-Up Confirmation (`HTTP 428`):** If OverDrive's biometric Face ID / fingerprint gate (**StepUpGate**) is enabled on the head unit, remote commands for **Unlock**, **Open Trunk**, **Power On/Off**, **Remote Climate Start**, and **V2L Start/Stop** return `HTTP 428`. The integration catches this cleanly and displays the exact OverDrive prompt/error in the Home Assistant UI.
 - **Driving Safety Interlocks (`BLOCKED_DRIVING`):** Commands blocked by OverDrive while driving fail gracefully with the OverDrive error reason surfaced as a Home Assistant error toast.
 - **Diagnostics Redaction:** Downloading integration diagnostics automatically redacts `access_code`, `jwt`, `token`, `deviceSecret`, GPS coordinates (`lat`, `lng`, `latitude`, `longitude`), IP addresses (`ip`), and Wi-Fi SSIDs (`ssid`).
 

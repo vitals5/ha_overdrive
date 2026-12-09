@@ -36,8 +36,10 @@ def _make_row(
 
 
 def test_category_to_event_type_mapping() -> None:
-    """Map all 25 known categories to snake_case event types and unknown to other."""
-    assert len(NOTIFICATION_CATEGORY_TO_EVENT_TYPE) == 25
+    """Map all 27 known categories to snake_case event types and unknown to other."""
+    assert len(NOTIFICATION_CATEGORY_TO_EVENT_TYPE) == 27
+    assert category_to_event_type("driving_alerts") == "driving_alerts"
+    assert category_to_event_type("driving_alerts_critical") == "driving_alerts_critical"
     for category, expected in NOTIFICATION_CATEGORY_TO_EVENT_TYPE.items():
         assert category_to_event_type(category) == expected
         assert "." not in expected

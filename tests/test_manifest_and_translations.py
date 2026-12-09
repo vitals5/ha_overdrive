@@ -17,6 +17,7 @@ from custom_components.overdrive.const import (
     NETWORK_TYPE_OPTIONS,
     NOTIFICATION_EVENT_TYPES,
     RECORDING_MODES,
+    V2L_STATE_OPTIONS,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -90,6 +91,7 @@ def test_strings_and_translations_have_identical_keys() -> None:
         ("sensor", "battery_heat_status", None, set(BATTERY_HEAT_STATUS_OPTIONS)),
         ("sensor", "gear", None, set(GEAR_OPTIONS)),
         ("sensor", "network_type", None, set(NETWORK_TYPE_OPTIONS)),
+        ("sensor", "v2l_status", None, set(V2L_STATE_OPTIONS)),
     )
 
     for lang_name, payload in (("strings", strings), ("en", en), ("de", de)):

@@ -156,6 +156,8 @@
               "genai_insight": "KI-Hinweis verfügbar",
               "parking_session_started": "Parksitzung gestartet",
               "parking_session_ended": "Parksitzung beendet",
+              "driving_alerts": "Fahrwarnung",
+              "driving_alerts_critical": "Dringende Fahrwarnung",
               "network_hotspot_limit": "Hotspot-Datenlimit erreicht",
               "storage_write_error": "Speicher-Schreibfehler",
               "other": "Sonstige Benachrichtigung"
@@ -286,6 +288,19 @@
       },
       "wifi_signal": {
         "name": "Netzwerksignal"
+      },
+      "v2l_status": {
+        "name": "V2L-Status",
+        "state": {
+          "off": "Aus",
+          "starting": "Startet",
+          "running": "Aktiv",
+          "stopping": "Stoppt",
+          "unknown": "Unbekannt"
+        }
+      },
+      "v2l_time_remaining": {
+        "name": "V2L Restlaufzeit"
       }
     },
     "binary_sensor": {
@@ -345,6 +360,12 @@
       },
       "tyre_alert": {
         "name": "Reifendruck-Warnung"
+      },
+      "remote_start": {
+        "name": "Fernstart aktiv"
+      },
+      "v2l_adapter_connected": {
+        "name": "V2L-Adapter angeschlossen"
       }
     },
     "device_tracker": {
@@ -412,6 +433,9 @@
       },
       "reading_light": {
         "name": "Leselicht"
+      },
+      "v2l": {
+        "name": "V2L-Entladung"
       }
     },
     "number": {
@@ -455,6 +479,18 @@
       },
       "power_off": {
         "name": "Zündung ausschalten"
+      },
+      "seat_memory_1": {
+        "name": "Sitzmemory 1 abrufen"
+      },
+      "seat_memory_2": {
+        "name": "Sitzmemory 2 abrufen"
+      },
+      "seat_memory_save_1": {
+        "name": "Sitzmemory 1 speichern"
+      },
+      "seat_memory_save_2": {
+        "name": "Sitzmemory 2 speichern"
       }
     }
   }

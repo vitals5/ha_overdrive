@@ -25,6 +25,7 @@ from .telemetry import (
     extract_tyre_alert,
     get_dict,
     is_phev,
+    is_v2l_supported,
     safe_bool,
 )
 
@@ -171,6 +172,21 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[OverdriveBinarySensorEntityDescription, ...] =
         translation_key="tyre_alert",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda s: extract_tyre_alert(s.vehicle_state),
+    ),
+    OverdriveBinarySensorEntityDescription(
+        key="remote_start",
+        translation_key="remote_start",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        icon="mdi:car-key",
+        value_fn=lambda s: safe_bool(s.status.get("remoteStart")),
+    ),
+    OverdriveBinarySensorEntityDescription(
+        key="v2l_adapter_connected",
+        translation_key="v2l_adapter_connected",
+        device_class=BinarySensorDeviceClass.PLUG,
+        icon="mdi:power-socket-eu",
+        value_fn=lambda s: safe_bool(s.v2l.get("adapterConnected")),
+        enabled_fn=lambda s: is_v2l_supported(s.v2l),
     ),
 )
 

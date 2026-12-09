@@ -156,6 +156,8 @@
               "genai_insight": "AI insight ready",
               "parking_session_started": "Parking session started",
               "parking_session_ended": "Parking session ended",
+              "driving_alerts": "Driving alert",
+              "driving_alerts_critical": "Driving alert (urgent)",
               "network_hotspot_limit": "Hotspot data limit reached",
               "storage_write_error": "Storage write error",
               "other": "Other notification"
@@ -286,6 +288,19 @@
       },
       "wifi_signal": {
         "name": "Network Signal"
+      },
+      "v2l_status": {
+        "name": "V2L Status",
+        "state": {
+          "off": "Off",
+          "starting": "Starting",
+          "running": "Running",
+          "stopping": "Stopping",
+          "unknown": "Unknown"
+        }
+      },
+      "v2l_time_remaining": {
+        "name": "V2L Time Remaining"
       }
     },
     "binary_sensor": {
@@ -345,6 +360,12 @@
       },
       "tyre_alert": {
         "name": "Tyre Pressure Alert"
+      },
+      "remote_start": {
+        "name": "Remote Start"
+      },
+      "v2l_adapter_connected": {
+        "name": "V2L Adapter Connected"
       }
     },
     "device_tracker": {
@@ -412,6 +433,9 @@
       },
       "reading_light": {
         "name": "Reading Light"
+      },
+      "v2l": {
+        "name": "V2L Power Export"
       }
     },
     "number": {
@@ -455,6 +479,18 @@
       },
       "power_off": {
         "name": "Power Off"
+      },
+      "seat_memory_1": {
+        "name": "Seat Memory 1"
+      },
+      "seat_memory_2": {
+        "name": "Seat Memory 2"
+      },
+      "seat_memory_save_1": {
+        "name": "Save Seat Memory 1"
+      },
+      "seat_memory_save_2": {
+        "name": "Save Seat Memory 2"
       }
     }
   }

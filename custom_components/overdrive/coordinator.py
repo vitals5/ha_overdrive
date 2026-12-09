@@ -29,7 +29,7 @@ from .const import (
     STREAM_QUALITIES,
 )
 from .notifications import NotificationTracker, OverdriveNotification
-from .telemetry import ConnectionGraceTracker
+from .telemetry import ConnectionGraceTracker, is_v2l_fast_poll_needed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +50,7 @@ class OverdriveState:
     surveillance_status: dict[str, Any] = field(default_factory=dict)
     charge_cap: dict[str, Any] = field(default_factory=dict)
     ac_charge_limit: dict[str, Any] = field(default_factory=dict)
+    v2l: dict[str, Any] = field(default_factory=dict)
 
 
 class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
@@ -201,6 +202,16 @@ class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
                 quality_data = {}
                 charge_cap = prev.charge_cap if prev is not None else {}
                 ac_charge_limit = prev.ac_charge_limit if prev is not None else {}
+
+            v2l_due = slow_due or (prev is not None and is_v2l_fast_poll_needed(prev.v2l))
+            if v2l_due:
+                v2l = await self._async_fetch_optional(
+                    self.client.async_get_v2l_status(),
+                    "/api/vehicle/v2l",
+                    prev.v2l if prev is not None else {},
+                )
+            else:
+                v2l = prev.v2l if prev is not None else {}
         except OverdriveAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
 
@@ -255,6 +266,7 @@ class OverdriveDataUpdateCoordinator(DataUpdateCoordinator[OverdriveState]):
             surveillance_status=surveillance_status,
             charge_cap=charge_cap,
             ac_charge_limit=ac_charge_limit,
+            v2l=v2l,
         )
 
 

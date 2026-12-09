@@ -13,8 +13,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import OverdriveConfigEntry
 from .api import OverdriveApiClient
 from .const import WINDOW_AREA_ALL, WINDOW_CMD_CLOSE
-from .coordinator import OverdriveDataUpdateCoordinator
+from .coordinator import OverdriveDataUpdateCoordinator, OverdriveState
 from .entity import OverdriveEntity
+from .telemetry import is_seat_memory_supported
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -22,6 +23,7 @@ class OverdriveButtonEntityDescription(ButtonEntityDescription):
     """Describe a BYD OverDrive action button entity."""
 
     press_fn: Callable[[OverdriveApiClient], Awaitable[Any]]
+    enabled_fn: Callable[[OverdriveState], bool] | None = None
 
 
 BUTTON_DESCRIPTIONS: tuple[OverdriveButtonEntityDescription, ...] = (
@@ -71,6 +73,34 @@ BUTTON_DESCRIPTIONS: tuple[OverdriveButtonEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         press_fn=lambda c: c.async_vehicle_power(False),
     ),
+    OverdriveButtonEntityDescription(
+        key="seat_memory_1",
+        translation_key="seat_memory_1",
+        icon="mdi:car-seat",
+        press_fn=lambda c: c.async_seat_memory("position", 1),
+        enabled_fn=lambda s: is_seat_memory_supported(s.vehicle_state),
+    ),
+    OverdriveButtonEntityDescription(
+        key="seat_memory_2",
+        translation_key="seat_memory_2",
+        icon="mdi:car-seat",
+        press_fn=lambda c: c.async_seat_memory("position", 2),
+        enabled_fn=lambda s: is_seat_memory_supported(s.vehicle_state),
+    ),
+    OverdriveButtonEntityDescription(
+        key="seat_memory_save_1",
+        translation_key="seat_memory_save_1",
+        icon="mdi:content-save-outline",
+        entity_registry_enabled_default=False,
+        press_fn=lambda c: c.async_seat_memory("save", 1),
+    ),
+    OverdriveButtonEntityDescription(
+        key="seat_memory_save_2",
+        translation_key="seat_memory_save_2",
+        icon="mdi:content-save-outline",
+        entity_registry_enabled_default=False,
+        press_fn=lambda c: c.async_seat_memory("save", 2),
+    ),
 )
 
 
@@ -100,6 +130,10 @@ class OverdriveButton(OverdriveEntity, ButtonEntity):
         super().__init__(coordinator)
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.data.device_id}_{description.key}"
+        if description.enabled_fn is not None:
+            self._attr_entity_registry_enabled_default = description.enabled_fn(
+                coordinator.data
+            )
 
     async def async_press(self) -> None:
         """Execute the button's OverDrive action."""

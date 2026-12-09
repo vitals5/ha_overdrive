@@ -19,15 +19,24 @@ from custom_components.overdrive.telemetry import (
     extract_door_open,
     extract_gps_fix,
     extract_recording_mode,
+    extract_seat_cool_max_level,
     extract_seat_level,
     extract_surveillance_active,
     extract_surveillance_enabled,
     extract_tyre_alert,
     extract_tyre_corner,
+    extract_v2l_active,
+    extract_v2l_state,
     extract_window_closed,
     extract_window_percent,
     get_dict,
     is_phev,
+    is_seat_heat_supported,
+    is_seat_memory_supported,
+    is_seat_vent_supported,
+    is_steering_heat_supported,
+    is_v2l_fast_poll_needed,
+    is_v2l_supported,
     safe_bool,
     safe_enum,
     safe_float,
@@ -276,3 +285,46 @@ def test_connection_grace_tracker() -> None:
     # grace_period_seconds=0 disables grace caching even with cached state.
     no_grace = ConnectionGraceTracker(grace_period_seconds=0.0)
     assert no_grace.record_failure(10.0, "down", has_cached_data=True) is False
+
+
+def test_seat_max_cooling_capabilities_and_v2l() -> None:
+    """Validate 3-level seat cooling, equipment support flags, and V2L helpers."""
+    vehicle_state = {
+        "seats": {
+            "heat": [2, 1],
+            "cool": [3, 2],
+            "coolTopLevel": [3, 2],
+            "heatSupportedBySeat": [True, False],
+            "ventilatedSupported": True,
+            "ventilatedSupportedBySeat": [True, False],
+            "steeringHeatSupported": False,
+            "memorySupported": False,
+        }
+    }
+    assert extract_seat_level(vehicle_state, "cool", 0) == 3
+    assert extract_seat_level(vehicle_state, "cool", 1) == 2
+    assert extract_seat_level({"seats": {"heat": [3]}}, "heat", 0) is None
+    assert extract_seat_cool_max_level(vehicle_state, 0) == 3
+    assert extract_seat_cool_max_level(vehicle_state, 1) == 2
+
+    assert is_seat_heat_supported(vehicle_state, 0) is True
+    assert is_seat_heat_supported(vehicle_state, 1) is False
+    assert is_seat_vent_supported(vehicle_state, 0) is True
+    assert is_seat_vent_supported(vehicle_state, 1) is False
+    assert is_steering_heat_supported(vehicle_state) is False
+    assert is_seat_memory_supported(vehicle_state) is False
+    assert is_seat_heat_supported({}, 0) is True
+    assert is_seat_memory_supported({}) is True
+
+    assert is_v2l_supported({"supported": True}) is True
+    assert is_v2l_supported({"supported": False}) is False
+    assert extract_v2l_state({"state": "RUNNING"}) == "running"
+    assert extract_v2l_state({"state": "bogus"}) is None
+    assert extract_v2l_active({"state": "starting"}) is True
+    assert extract_v2l_active({"state": "running"}) is True
+    assert extract_v2l_active({"state": "off"}) is False
+    assert extract_v2l_active({"state": "stopping"}) is False
+    assert extract_v2l_active({"state": "unknown"}) is None
+    assert is_v2l_fast_poll_needed({"state": "off", "adapterConnected": False}) is False
+    assert is_v2l_fast_poll_needed({"state": "off", "adapterConnected": True}) is True
+    assert is_v2l_fast_poll_needed({"state": "running", "adapterConnected": False}) is True

@@ -26,7 +26,15 @@ from .const import (
 )
 from .coordinator import OverdriveDataUpdateCoordinator, OverdriveState
 from .entity import OverdriveEntity
-from .telemetry import extract_seat_level, get_dict, safe_float, safe_int
+from .telemetry import (
+    extract_seat_cool_max_level,
+    extract_seat_level,
+    get_dict,
+    is_seat_heat_supported,
+    is_seat_vent_supported,
+    safe_float,
+    safe_int,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -36,6 +44,7 @@ class OverdriveNumberEntityDescription(NumberEntityDescription):
     value_fn: Callable[[OverdriveState], float | None]
     set_value_fn: Callable[[OverdriveApiClient, float], Awaitable[Any]]
     enabled_fn: Callable[[OverdriveState], bool] | None = None
+    max_value_fn: Callable[[OverdriveState], float] | None = None
 
 
 def _as_float(val: int | None) -> float | None:
@@ -92,6 +101,7 @@ NUMBER_DESCRIPTIONS: tuple[OverdriveNumberEntityDescription, ...] = (
         set_value_fn=lambda c, v: c.async_seat_control(
             "heating", SEAT_DRIVER, int(round(v))
         ),
+        enabled_fn=lambda s: is_seat_heat_supported(s.vehicle_state, 0),
     ),
     OverdriveNumberEntityDescription(
         key="seat_heat_passenger",
@@ -105,6 +115,7 @@ NUMBER_DESCRIPTIONS: tuple[OverdriveNumberEntityDescription, ...] = (
         set_value_fn=lambda c, v: c.async_seat_control(
             "heating", SEAT_PASSENGER, int(round(v))
         ),
+        enabled_fn=lambda s: is_seat_heat_supported(s.vehicle_state, 1),
     ),
     OverdriveNumberEntityDescription(
         key="seat_vent_driver",
@@ -118,9 +129,8 @@ NUMBER_DESCRIPTIONS: tuple[OverdriveNumberEntityDescription, ...] = (
         set_value_fn=lambda c, v: c.async_seat_control(
             "ventilation", SEAT_DRIVER, int(round(v))
         ),
-        enabled_fn=lambda s: (
-            get_dict(s.vehicle_state, "seats").get("ventilatedSupported") is not False
-        ),
+        enabled_fn=lambda s: is_seat_vent_supported(s.vehicle_state, 0),
+        max_value_fn=lambda s: float(extract_seat_cool_max_level(s.vehicle_state, 0)),
     ),
     OverdriveNumberEntityDescription(
         key="seat_vent_passenger",
@@ -134,9 +144,8 @@ NUMBER_DESCRIPTIONS: tuple[OverdriveNumberEntityDescription, ...] = (
         set_value_fn=lambda c, v: c.async_seat_control(
             "ventilation", SEAT_PASSENGER, int(round(v))
         ),
-        enabled_fn=lambda s: (
-            get_dict(s.vehicle_state, "seats").get("ventilatedSupported") is not False
-        ),
+        enabled_fn=lambda s: is_seat_vent_supported(s.vehicle_state, 1),
+        max_value_fn=lambda s: float(extract_seat_cool_max_level(s.vehicle_state, 1)),
     ),
 )
 
@@ -172,6 +181,13 @@ class OverdriveNumber(OverdriveEntity, NumberEntity):
             self._attr_entity_registry_enabled_default = description.enabled_fn(
                 coordinator.data
             )
+
+    @property
+    def native_max_value(self) -> float:
+        """Return dynamic max level (e.g., 3 on seats with max cooling) or static max."""
+        if self.entity_description.max_value_fn is not None:
+            return self.entity_description.max_value_fn(self.coordinator.data)
+        return super().native_max_value
 
     @property
     def native_value(self) -> float | None:

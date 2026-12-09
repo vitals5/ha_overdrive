@@ -23,6 +23,7 @@ _DVR_POLL_DELAYS = (0.5, 1.0, 1.5, 2.0, 3.0, 3.0, 4.0)
 _DVR_VIEW_MODES = frozenset({VIEW_MODE_OEM_DASHCAM, VIEW_MODE_ALL_WITH_DVR})
 _VALID_TRUNK_ACTIONS = frozenset({"open", "close", "stop"})
 _VALID_SEAT_ACTIONS = frozenset({"heating", "ventilation"})
+_VALID_SEAT_MEMORY_ACTIONS = frozenset({"position", "save"})
 _GET_RETRY_DELAY = 0.5
 
 
@@ -290,6 +291,11 @@ class OverdriveApiClient:
                                 or "Biometric confirmation required in OverDrive (HTTP 428)",
                                 status=428,
                             )
+                        if resp.status == 409:
+                            raise OverdriveCommandError(
+                                detail or f"HTTP 409 for {method} {path}",
+                                status=409,
+                            )
                         raise OverdriveError(
                             f"HTTP {resp.status} for {method} {path}: {detail}",
                             status=resp.status,
@@ -367,6 +373,13 @@ class OverdriveApiClient:
         data = await self._async_request("GET", "/api/recording/mode")
         if not isinstance(data, dict):
             raise OverdriveError("Unexpected /api/recording/mode payload type")
+        return data
+
+    async def async_get_v2l_status(self) -> dict[str, Any]:
+        """Fetch V2L (Vehicle-to-Load) state and remaining timer from GET /api/vehicle/v2l."""
+        data = await self._async_request("GET", "/api/vehicle/v2l")
+        if not isinstance(data, dict):
+            raise OverdriveError("Unexpected /api/vehicle/v2l payload type")
         return data
 
     async def async_get_stream_status(self) -> dict[str, Any]:
@@ -562,17 +575,38 @@ class OverdriveApiClient:
         return await self._async_post_command("/api/vehicle/climate", body)
 
     async def async_seat_control(self, action: str, position: int, level: int) -> dict[str, Any]:
-        """Set seat heating or ventilation level (`0..2`) for driver (`1`) or passenger (`2`)."""
+        """Set seat heating (`0..2`) or ventilation (`0..3`) level for driver/passenger."""
         normalized = action.strip().lower()
         if normalized not in _VALID_SEAT_ACTIONS:
             raise ValueError(f"Unsupported seat action: {action}")
+        max_level = 3 if normalized == "ventilation" else 2
         return await self._async_post_command(
             "/api/vehicle/seat",
             {
                 "action": normalized,
                 "position": int(position),
-                "level": max(0, min(2, int(level))),
+                "level": max(0, min(max_level, int(level))),
             },
+        )
+
+    async def async_seat_memory(self, action: str, position: int) -> dict[str, Any]:
+        """Recall (`position`) or save (`save`) driver seat memory slot `1` or `2`."""
+        normalized = action.strip().lower()
+        if normalized not in _VALID_SEAT_MEMORY_ACTIONS:
+            raise ValueError(f"Unsupported seat memory action: {action}")
+        pos = int(position)
+        if pos not in (1, 2):
+            raise ValueError(f"Seat memory position must be 1 or 2, got {position}")
+        return await self._async_post_command(
+            "/api/vehicle/seat",
+            {"action": normalized, "position": pos},
+        )
+
+    async def async_set_v2l(self, start: bool) -> dict[str, Any]:
+        """Start or stop V2L (Vehicle-to-Load) power export via POST /api/vehicle/v2l."""
+        return await self._async_post_command(
+            "/api/vehicle/v2l",
+            {"action": "start" if start else "stop"},
         )
 
     async def async_light_control(self, target: str, enable: bool) -> dict[str, Any]:

@@ -56,6 +56,8 @@ NOTIFICATION_CATEGORY_TO_EVENT_TYPE: dict[str, str] = {
     "genai.insight": "genai_insight",
     "parking.session.started": "parking_session_started",
     "parking.session.ended": "parking_session_ended",
+    "driving_alerts": "driving_alerts",
+    "driving_alerts_critical": "driving_alerts_critical",
     "network.hotspot.limit": "network_hotspot_limit",
     "storage.write.error": "storage_write_error",
 }
@@ -158,6 +160,13 @@ GEAR_OPTIONS: tuple[str, ...] = ("p", "r", "n", "d", "m", "s")
 BATTERY_12V_LEVEL_OPTIONS: tuple[str, ...] = ("low", "normal", "high", "unknown")
 BATTERY_HEAT_STATUS_OPTIONS: tuple[str, ...] = ("off", "on", "completed", "unknown")
 NETWORK_TYPE_OPTIONS: tuple[str, ...] = ("wifi", "cellular", "ethernet", "none")
+V2L_STATE_OPTIONS: tuple[str, ...] = (
+    "off",
+    "starting",
+    "running",
+    "stopping",
+    "unknown",
+)
 
 WINDOW_AREA_ALL = 0
 WINDOW_AREA_LF = 1

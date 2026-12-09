@@ -15,7 +15,15 @@ from . import OverdriveConfigEntry
 from .api import OverdriveApiClient
 from .coordinator import OverdriveDataUpdateCoordinator, OverdriveState
 from .entity import OverdriveEntity
-from .telemetry import extract_surveillance_enabled, get_dict, safe_bool, safe_str
+from .telemetry import (
+    extract_surveillance_enabled,
+    extract_v2l_active,
+    get_dict,
+    is_steering_heat_supported,
+    is_v2l_supported,
+    safe_bool,
+    safe_str,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -63,6 +71,7 @@ SWITCH_DESCRIPTIONS: tuple[OverdriveSwitchEntityDescription, ...] = (
         ),
         turn_on_fn=lambda c: c.async_climate_action("steering_heat_on"),
         turn_off_fn=lambda c: c.async_climate_action("steering_heat_off"),
+        enabled_fn=lambda s: is_steering_heat_supported(s.vehicle_state),
     ),
     OverdriveSwitchEntityDescription(
         key="defrost_front",
@@ -129,6 +138,15 @@ SWITCH_DESCRIPTIONS: tuple[OverdriveSwitchEntityDescription, ...] = (
         ),
         turn_on_fn=lambda c: c.async_light_control("readingLight", True),
         turn_off_fn=lambda c: c.async_light_control("readingLight", False),
+    ),
+    OverdriveSwitchEntityDescription(
+        key="v2l",
+        translation_key="v2l",
+        icon="mdi:power-plug-battery",
+        is_on_fn=lambda s: extract_v2l_active(s.v2l),
+        turn_on_fn=lambda c: c.async_set_v2l(True),
+        turn_off_fn=lambda c: c.async_set_v2l(False),
+        enabled_fn=lambda s: is_v2l_supported(s.v2l),
     ),
 )
 

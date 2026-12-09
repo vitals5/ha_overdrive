@@ -9,6 +9,7 @@ from typing import Any
 from .const import (
     AC_CHARGE_CURRENT_LIMIT_TO_KEY,
     API_TO_RECORDING_MODE,
+    V2L_STATE_OPTIONS,
 )
 
 _TYRE_CORNERS: tuple[str, ...] = ("fl", "fr", "rl", "rr")
@@ -169,13 +170,52 @@ def extract_seat_level(
     kind: str,
     index: int,
 ) -> int | None:
-    """Extract seat heating (`heat`) or ventilation (`cool`) level (0..2) by seat index."""
+    """Extract seat heating (`0..2`) or ventilation (`0..3`) level by seat index."""
     if kind not in ("heat", "cool") or index < 0:
         return None
     levels = get_dict(vehicle_state, "seats").get(kind)
     if not isinstance(levels, list) or index >= len(levels):
         return None
-    return safe_int(levels[index], min_val=0, max_val=2)
+    max_val = 3 if kind == "cool" else 2
+    return safe_int(levels[index], min_val=0, max_val=max_val)
+
+
+def extract_seat_cool_max_level(vehicle_state: dict[str, Any], index: int) -> int:
+    """Return max seat cooling level (`3` if `coolTopLevel[index] == 3`, else `2`)."""
+    top_levels = get_dict(vehicle_state, "seats").get("coolTopLevel")
+    if isinstance(top_levels, list) and 0 <= index < len(top_levels):
+        if safe_int(top_levels[index], min_val=2, max_val=3) == 3:
+            return 3
+    return 2
+
+
+def is_seat_heat_supported(vehicle_state: dict[str, Any], index: int) -> bool:
+    """Return False only if the car explicitly reports no heating for this seat."""
+    support = get_dict(vehicle_state, "seats").get("heatSupportedBySeat")
+    if isinstance(support, list) and 0 <= index < len(support):
+        if support[index] is False:
+            return False
+    return True
+
+
+def is_seat_vent_supported(vehicle_state: dict[str, Any], index: int) -> bool:
+    """Return False if per-seat or global seat ventilation support is explicitly False."""
+    seats = get_dict(vehicle_state, "seats")
+    by_seat = seats.get("ventilatedSupportedBySeat")
+    if isinstance(by_seat, list) and 0 <= index < len(by_seat):
+        if isinstance(by_seat[index], bool):
+            return by_seat[index]
+    return seats.get("ventilatedSupported") is not False
+
+
+def is_steering_heat_supported(vehicle_state: dict[str, Any]) -> bool:
+    """Return False only if the car explicitly lacks steering wheel heating."""
+    return get_dict(vehicle_state, "seats").get("steeringHeatSupported") is not False
+
+
+def is_seat_memory_supported(vehicle_state: dict[str, Any]) -> bool:
+    """Return False only if the car explicitly reports seat memory unsupported."""
+    return get_dict(vehicle_state, "seats").get("memorySupported") is not False
 
 
 def extract_tyre_corner(vehicle_state: dict[str, Any], corner: str) -> dict[str, Any]:
@@ -278,6 +318,38 @@ def extract_ac_charge_limit_key(ac_charge_limit: dict[str, Any]) -> str | None:
     if state is None:
         return None
     return AC_CHARGE_CURRENT_LIMIT_TO_KEY.get(state)
+
+
+def is_v2l_supported(v2l: dict[str, Any]) -> bool:
+    """Return True if V2L is explicitly reported as supported by the vehicle."""
+    return isinstance(v2l, dict) and v2l.get("supported") is True
+
+
+def extract_v2l_state(v2l: dict[str, Any]) -> str | None:
+    """Extract normalized V2L state (`off`, `starting`, `running`, `stopping`, `unknown`)."""
+    if not isinstance(v2l, dict):
+        return None
+    return safe_enum(v2l.get("state"), V2L_STATE_OPTIONS)
+
+
+def extract_v2l_active(v2l: dict[str, Any]) -> bool | None:
+    """Return True while V2L is starting/running, False when off/stopping, else None."""
+    state = extract_v2l_state(v2l)
+    if state in ("starting", "running"):
+        return True
+    if state in ("off", "stopping"):
+        return False
+    return None
+
+
+def is_v2l_fast_poll_needed(v2l: dict[str, Any]) -> bool:
+    """Return True when a V2L adapter is connected or discharging is active/transitioning."""
+    if not isinstance(v2l, dict):
+        return False
+    return (
+        extract_v2l_state(v2l) in ("starting", "running", "stopping")
+        or safe_bool(v2l.get("adapterConnected")) is True
+    )
 
 
 class ConnectionGraceTracker:

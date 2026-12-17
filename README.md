@@ -16,7 +16,7 @@
   <p>
     <a href="https://github.com/vitals5/ha_overdrive/releases"><img src="https://img.shields.io/github/v/release/vitals5/ha_overdrive?style=flat-square" alt="GitHub Release"></a>
     <a href="https://github.com/vitals5/ha_overdrive/actions/workflows/validate.yml"><img src="https://github.com/vitals5/ha_overdrive/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
-    <a href="https://hacs.xyz/"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=flat-square" alt="HACS Custom"></a>
+    <a href="https://www.home-assistant.io/integrations/marketplace/"><img src="https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg?style=flat-square" alt="Home Assistant Marketplace"></a>
     <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2024.11%2B-41BDF5.svg?style=flat-square" alt="Home Assistant 2024.11+"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="MIT License"></a>
   </p>
@@ -31,7 +31,7 @@
 - [Highlights](#highlights)
 - [Prerequisites & Compatibility](#prerequisites--compatibility)
 - [Installation](#installation)
-  - [HACS (Recommended)](#hacs-recommended)
+  - [Home Assistant Marketplace (Recommended)](#home-assistant-marketplace-recommended)
   - [Manual Installation](#manual-installation)
 - [Configuration](#configuration)
   - [Finding Your OverDrive Access Code](#finding-your-overdrive-access-code)
@@ -76,6 +76,7 @@
 | --- | --- |
 | **Vehicle App** | [OverDrive](https://github.com/yash-srivastava/Overdrive-release) running on a BYD DiLink head unit with HTTP/WebSocket API enabled (default port `8080`) |
 | **Home Assistant** | `2024.11.0` or newer (`stream` integration recommended for live camera playback) |
+| **Marketplace** | Built into Home Assistant `2026.11+` (replaces HACS); older versions can install via legacy HACS or manually |
 | **Brand Icons in UI** | Bundled locally under `custom_components/overdrive/brand/` (served natively by Home Assistant `2026.3.0+`) |
 | **Network** | Reachable from Home Assistant over LAN, Wi-Fi hotspot, VPN (Tailscale / WireGuard), or HTTPS reverse proxy |
 
@@ -83,15 +84,17 @@
 
 ## Installation
 
-### HACS (Recommended)
+### Home Assistant Marketplace (Recommended)
 
-<a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=vitals5&repository=ha_overdrive&category=integration" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open a repository inside the Home Assistant Community Store." /></a>
+<a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=vitals5&repository=ha_overdrive&category=integration" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open your Home Assistant instance and open a repository in the Marketplace." /></a>
 
-1. Open **HACS** in Home Assistant.
-2. Open the top-right menu (`⋮`) → **Custom repositories**.
-3. Add repository URL `https://github.com/vitals5/ha_overdrive` with category **Integration**.
-4. Search for **BYD OverDrive**, select the latest release, and click **Download**.
+1. Open **Settings → Marketplace** in Home Assistant (`2026.11+`). *(Accept the initial community content notice if opening Marketplace for the first time.)*
+2. Click **Add from link** in the top-right corner.
+3. Enter `https://github.com/vitals5/ha_overdrive` (or `vitals5/ha_overdrive`) and select **Add** *(connect your GitHub account if prompted; choose **Integration** if asked to confirm the type)*.
+4. Open **BYD OverDrive** from your Marketplace list and click **Install**.
 5. **Restart Home Assistant** to load the integration.
+
+> **Using Home Assistant `< 2026.11` with legacy HACS?** Add `https://github.com/vitals5/ha_overdrive` in **HACS → ⋮ → Custom repositories** (category **Integration**), download **BYD OverDrive**, and restart Home Assistant.
 
 ### Manual Installation
 
@@ -420,7 +423,7 @@ python -m compileall -q custom_components
 pytest -v
 ```
 
-CI runs `pytest`, `ruff`, `compileall`, Home Assistant `hassfest`, and `hacs/action` automatically on every push and pull request.
+CI runs `pytest`, `ruff`, `compileall`, Home Assistant `hassfest`, and Marketplace/HACS validation (`hacs/action`) automatically on every push and pull request.
 
 ---
 
